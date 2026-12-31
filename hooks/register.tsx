@@ -26,6 +26,7 @@ import { scrollSplit, scrollPreview } from './preview'
 import { readOptions } from './options'
 import { onMessage } from './messages'
 import { renderPane } from './pane'
+import { renderPhone } from './phone'
 import { douse } from './heat'
 import { redraw } from './redraw'
 
@@ -268,6 +269,11 @@ export const register: Register = (on, options: FuseOptions) => {
     return result
   })
 
+  on('session.detach', { surface: 'mobile' }, (_$, e, next) => {
+    ui.hasPhone = false
+    return next(e)
+  })
+
   on('ui.close', async ($, e, next) => {
     if (e.id === PANE && zjump.on) jumpClose($)
     if (e.id === PANE && gotoMode.on) gotoClose($)
@@ -371,6 +377,7 @@ export const register: Register = (on, options: FuseOptions) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    if (e.surface === 'mobile') return renderPhone($, e)
     if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
     return renderPane($, e)
   })

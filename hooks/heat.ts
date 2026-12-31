@@ -142,7 +142,7 @@ function nextStep(now: number): number {
 }
 
 export async function coolDown($: EngineInterface): Promise<void> {
-  if (!ui.nativeScroll) return
+  if (!ui.nativeScroll && !ui.hasPhone) return
   const now = await $.clock.now()
   const next = nextStep(now)
   heat.timer?.cancel()

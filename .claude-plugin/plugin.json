@@ -1,6 +1,6 @@
 {
   "name": "fuse-tree",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A glowing file tree: a fuse burns down the branches to the file Claude is editing, and a reactor charges as it chains edits",
   "types": "./types/index.d.ts",
   "author": {
@@ -17,7 +17,7 @@
     "theme": {
       "type": "string",
       "title": "Glow colour",
-      "description": "match: follow the theme picked with /hud theme when the usage-hud mod is on, and ember otherwise. The rest name one colour set each. Draws on the desktop app; the terminal keeps its own colours.",
+      "description": "match: follow the theme picked with /hud theme when the usage-hud mod is on, and ember otherwise. The rest name one colour set each. Draws on the desktop and phone apps; the terminal keeps its own colours.",
       "default": "match",
       "options": [
         "match",
