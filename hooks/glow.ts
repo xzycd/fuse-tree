@@ -1,4 +1,4 @@
-import { DESK, DESK_GIT, GUT_PX, ROW_PX, STEP_PX } from './svg'
+import { CHEVRON_PX, DESK, DESK_GIT, GUT_PX, ICONS, type IconName, ROW_PX, STEP_PX } from './svg'
 
 export type Glow = { name: string; ink: string; edge: string; off: string; accent: string; head: string; deep: string; alarm: string; text: string; mute: string }
 
@@ -29,15 +29,20 @@ export function paint(g: Glow): void {
 
 export const heatInk = (g: Glow, level: number): string => [mix(g.text, '#ffffff', 0.9), g.head, mix(g.head, g.ink, 0.12), mix(g.head, g.ink, 0.24)][level] ?? soft(g)
 
+export const emberInk = (g: Glow): string => mix(g.text, g.head, 0.5)
+
+export const haloInk = (g: Glow, level: number): string => [mix(g.accent, '#ffffff', 0.12), g.accent, mix(g.accent, g.deep, 0.35), mix(g.accent, g.deep, 0.65)][level] ?? g.deep
+
 const NS = 'http://www.w3.org/2000/svg'
 const MONO = `ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace`
-const CYCLE_MS = 1_500
-const HIT = 0.68
+const BURST_MS = 900
+const BURST_LIVE_MS = 1_100
+const HIT = 0.6
 const WINDOW_ROWS = 16
 
 const n1 = (v: number) => +v.toFixed(1)
-const since = (ms: number) => `-${(Math.max(0, ms) / 1000).toFixed(2)}s`
-const lag = (now: number, period: number) => since(now % period)
+const isLive = (at: number, now: number) => at > 0 && now - at < BURST_LIVE_MS
+const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const CALM = '@media (prefers-reduced-motion:reduce){*{animation:none!important}.once{opacity:0}}'
 
 const svg = (w: number, h: number, defs: string, css: string, body: string) =>
@@ -58,7 +63,7 @@ function trail(stops: readonly Stop[], shift: number): string {
   let d = `M${x} 0`
   for (const [i, s] of stops.entries()) {
     const y = rowY(s.row) - shift
-    const to = i < stops.length - 1 ? laneX(s.depth) : laneX(s.depth) + (s.dir ? -6 : 5)
+    const to = i < stops.length - 1 ? laneX(s.depth) : laneX(s.depth) + (s.dir ? -8 : 5)
     d += `V${Math.max(0, y - 7)}Q${x} ${y} ${x + 7} ${y}H${to}`
     x = to
   }
@@ -86,17 +91,96 @@ export function lanes(rows: readonly { depth: number }[]): string {
   return d
 }
 
-export function guideSvg(g: Glow, width: number, rows: readonly { depth: number }[], fuses: readonly { stops: readonly Stop[]; level: number }[]): string {
+export type Node = { depth: number; chevron: 'open' | 'closed' | null; icon: IconName; ink: string; chevronInk: string; isDim: boolean }
+
+const ICON_PX = 14
+
+export function treeSvg(g: Glow, width: number, rows: readonly Node[], fuses: readonly { stops: readonly Stop[]; level: number }[]): string {
   const h = Math.max(1, rows.length * ROW_PX)
   const warm = [...fuses].sort((a, b) => b.level - a.level).map(f => {
     const last = f.stops[f.stops.length - 1]
     const d = trail(f.stops, 0)
     const color = [g.accent, mix(g.accent, g.deep, 0.3), mix(g.accent, g.deep, 0.65), g.deep][f.level] ?? g.deep
-    const band = last && f.level <= 2 ? `<rect x="${laneX(last.depth) + 6}" y="${last.row * ROW_PX}" width="220" height="${ROW_PX}" fill="url(#band)" opacity="${[0.6, 0.3, 0.14][f.level]}"/>` : ''
-    return `${band}<path d="${d}" stroke="${color}" stroke-width="4" opacity="${[0.3, 0.16, 0.08, 0][f.level] ?? 0}"/><path d="${d}" stroke="${color}" stroke-width="1.4"/>`
+    const band = last && f.level <= 2 ? `<rect x="${laneX(last.depth) + 6}" y="${last.row * ROW_PX}" width="240" height="${ROW_PX}" fill="url(#band)" opacity="${[0.8, 0.45, 0.2][f.level]}"/>` : ''
+    const halo = [[9, 0.14], [5, 0.3]].map(([w, o]) => `<path d="${d}" stroke="${color}" stroke-width="${w}" opacity="${n1((o ?? 0) * 100 * ([1, 0.6, 0.3, 0][f.level] ?? 0)) / 100}"/>`).join('')
+    return `${band}${f.level < 3 ? halo : ''}<path d="${d}" stroke="${color}" stroke-width="1.5"/>`
   }).join('')
-  const defs = fuses.length ? `<linearGradient id="band"><stop offset="0" stop-color="${g.accent}" stop-opacity=".34"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></linearGradient>` : ''
-  return svg(width, h, defs, '', `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${lanes(rows)}" stroke="${mix(g.edge, g.mute, 0.18)}"/>${warm}</g>`)
+  const used = new Set<IconName>()
+  const put = (name: IconName, x: number, y: number, ink: string, rest: string, more = '') => {
+    used.add(name)
+    return `<use href="#${name}" x="${x}" y="${y}"${ink === rest ? '' : ` stroke="${ink}"`}${more}/>`
+  }
+  let knots = ''
+  let chevrons = ''
+  let icons = ''
+  for (const [i, r] of rows.entries()) {
+    const x = GUT_PX + r.depth * STEP_PX
+    const y = i * ROW_PX
+    if (r.chevron) {
+      knots += `M${x + 1} ${y + 12}a7 7 0 1 0 14 0a7 7 0 1 0-14 0`
+      chevrons += put(r.chevron === 'open' ? 'chevron-down' : 'chevron-right', x + (STEP_PX - CHEVRON_PX) / 2, y + (ROW_PX - CHEVRON_PX) / 2, r.chevronInk, g.mute)
+    }
+    icons += put(r.icon, x + STEP_PX + 1, y + (ROW_PX - ICON_PX) / 2, r.ink, g.mute, r.isDim ? ' opacity=".6"' : '')
+  }
+  const shapes = [...used].map(name => {
+    const isChevron = name.startsWith('chevron')
+    return `<g id="${name}" transform="scale(${((isChevron ? CHEVRON_PX : ICON_PX) / 24).toFixed(4)})" stroke-width="${isChevron ? 3.2 : 2}"><path d="${ICONS[name]}"/></g>`
+  }).join('')
+  const band = fuses.length ? `<linearGradient id="band"><stop offset="0" stop-color="${g.accent}" stop-opacity=".34"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></linearGradient>` : ''
+  return svg(width, h, band + shapes, '', `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${lanes(rows)}" stroke="${mix(g.edge, g.mute, 0.18)}"/>${warm}${knots ? `<path d="${knots}" fill="${g.ink}"/>` : ''}<g stroke="${g.mute}">${chevrons}${icons}</g></g>`)
+}
+
+const CHAR_PX = 6.7
+const SEGS = 5
+const METER_PX = 28
+
+export type Tail = { added: string; removed: string; metric: string; metricInk: string; label: string; labelInk: string; ink: string; share: number; level: number; isBanned: boolean }
+
+export function tailSvg(g: Glow, rows: readonly Tail[]): { source: string; width: number } {
+  const wide = (pick: (r: Tail) => string) => {
+    const most = rows.reduce((n, r) => Math.max(n, [...pick(r)].length), 0)
+    return most ? Math.ceil(most * CHAR_PX) + 8 : 0
+  }
+  const hasMeter = rows.some(r => r.share > 0)
+  const slots = [wide(r => r.added), wide(r => r.removed), hasMeter ? METER_PX + 8 : 0, wide(r => r.metric), Math.max(16, wide(r => r.label))]
+  const right = slots.map((_, i) => slots.slice(0, i + 1).reduce((sum, n) => sum + n, 0))
+  const width = (right[4] ?? 0) + 8
+  const column = (i: number, rest: string, pick: (r: Tail) => [string, string]) => {
+    const body = rows.map((r, k) => {
+      const [text, ink] = pick(r)
+      return text ? `<text y="${k * ROW_PX + 16}"${ink === rest ? '' : ` fill="${ink}"`}>${escape(text)}</text>` : ''
+    }).join('')
+    return body ? `<g transform="translate(${right[i]})" fill="${rest}">${body}</g>` : ''
+  }
+  const cells = (row: number, from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => `M${(right[1] ?? 0) + 9 + (from + i) * 5} ${row * ROW_PX + 10}h4v4h-4z`).join('')
+  const fills = new Map<string, string>()
+  const fill = (ink: string, d: string) => void (d && fills.set(ink, (fills.get(ink) ?? '') + d))
+  let halo = ''
+  for (const [k, r] of rows.entries()) {
+    if (!r.share) continue
+    const lit = Math.max(1, Math.round(Math.min(1, r.share) * SEGS))
+    const color = r.level <= 1 ? g.accent : r.level === 2 ? mix(g.accent, g.deep, 0.4) : mix(g.deep, g.accent, 0.25)
+    fill(g.off, cells(k, lit, SEGS))
+    fill(color, cells(k, 0, lit - 1))
+    fill(r.level === 0 ? '#ffffff' : r.level <= 2 ? g.head : mix(g.deep, g.head, 0.5), cells(k, lit - 1, lit))
+    if (r.level <= 1) halo += `<path d="${cells(k, 0, lit)}"/><text x="${right[0]}" y="${k * ROW_PX + 16}">${r.added}</text>`
+  }
+  const bans = rows.map((r, k) => (r.isBanned ? `<use href="#ban" x="${(right[4] ?? 0) - 10}" y="${k * ROW_PX + 7}"/>` : '')).join('')
+  const h = Math.max(1, rows.length * ROW_PX)
+  const defs = `${halo ? hazeIn('h', 2.4, width, h) : ''}${bans ? `<g id="ban" transform="scale(.4167)" stroke-width="2"><path d="${ICONS.ban}"/></g>` : ''}`
+  return { width, source: svg(width, h, defs, '', `<g font-family="${MONO}" font-size="11" text-anchor="end">${halo ? `<g filter="url(#h)" fill="${g.accent}">${halo}${halo}</g>` : ''}${column(0, g.text, r => [r.added, r.ink])}${column(1, g.mute, r => [r.removed, g.mute])}${column(3, g.mute, r => [r.metric, r.metricInk])}${column(4, g.mute, r => [r.label, r.labelInk])}</g>${[...fills].map(([ink, d]) => `<path fill="${ink}" d="${d}"/>`).join('')}${bans ? `<g fill="none" stroke="${g.mute}">${bans}</g>` : ''}`) }
+}
+
+export function trailSvg(g: Glow, levels: readonly number[], slots: number): string {
+  const x = 19
+  const dots = levels.map((level, i) => {
+    const y = i * ROW_PX + ROW_PX / 2
+    const color = haloInk(g, level)
+    const band = level <= 2 ? `<rect x="${x}" y="${i * ROW_PX + 1}" width="300" height="${ROW_PX - 2}" fill="url(#band)" opacity="${[1, 0.5, 0.22][level]}"/>` : ''
+    return `${band}<circle cx="${x}" cy="${y}" r="${[8, 6.5, 5, 0, 0][level] ?? 0}" fill="${color}" opacity=".3"/><circle cx="${x}" cy="${y}" r="${level === 0 ? 3.2 : 2.6}" fill="${level === 0 ? '#ffffff' : color}"/>`
+  }).join('')
+  const h = slots * ROW_PX
+  return svg(320, h, `<linearGradient id="band"><stop offset="0" stop-color="${g.accent}" stop-opacity=".34"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></linearGradient>`, '', `<path d="M${x + 0.5} ${ROW_PX / 2}V${(levels.length - 0.5) * ROW_PX}" stroke="${g.deep}"/>${dots}`)
 }
 
 export function sparkTop(stops: readonly Stop[]): number {
@@ -104,54 +188,52 @@ export function sparkTop(stops: readonly Stop[]): number {
   return last ? Math.max(0, last.row - WINDOW_ROWS) : 0
 }
 
-export function sparkSvg(g: Glow, width: number, stops: readonly Stop[], now: number): string {
+export function sparkSvg(g: Glow, stops: readonly Stop[], at: number, now: number): { source: string; width: number } {
   const last = stops[stops.length - 1]
-  if (!last) return ''
+  if (!last) return { source: '', width: 0 }
   const top = sparkTop(stops)
-  const seen = stops.filter(s => s.row >= top)
   const shift = top * ROW_PX
   const h = (last.row - top + 2) * ROW_PX
   const y = rowY(last.row) - shift
-  const x = laneX(last.depth) + (last.dir ? -6 : 5)
-  const d = trail(seen, shift)
-  const at = lag(now, CYCLE_MS)
-  const run = `${CYCLE_MS}ms cubic-bezier(.45,.02,.75,.7) ${at} infinite`
+  const x = laneX(last.depth) + (last.dir ? -8 : 5)
+  const width = x + 220
+  const d = trail(stops.filter(s => s.row >= top), shift)
+  const rest = `<rect x="${x - 14}" y="${y - 20}" width="230" height="40" rx="20" fill="url(#bloom)" opacity=".6"/><circle cx="${x}" cy="${y}" r="6" fill="${g.accent}" opacity=".45"/><circle cx="${x}" cy="${y}" r="2.4" fill="#ffffff"/>`
+  const defs = `<radialGradient id="bloom" cx=".12" cy=".5" r=".9"><stop offset="0" stop-color="${g.accent}" stop-opacity=".7"/><stop offset=".45" stop-color="${g.accent}" stop-opacity=".22"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></radialGradient>`
+  if (!isLive(at, now)) return { width, source: svg(width, h, defs, '', rest) }
+  const flecks = [[13, -9], [22, -3], [18, 8], [8, 11], [27, 3]] as const
   const pct = Math.round(HIT * 100)
-  const flecks = [[13, -9], [20, -3], [17, 7], [8, 10], [24, 3]] as const
   const css = [
-    `.tail{animation:tail ${run}}.core{animation:core ${run}}`,
-    `@keyframes tail{0%{stroke-dashoffset:26}${pct}%,100%{stroke-dashoffset:-100}}`,
-    `@keyframes core{0%{stroke-dashoffset:5}${pct}%,100%{stroke-dashoffset:-121}}`,
-    `.hit{animation:hit ${CYCLE_MS}ms ease-out ${at} infinite}@keyframes hit{0%{opacity:.5}${pct - 6}%{opacity:.4}${pct}%{opacity:1}100%{opacity:.5}}`,
-    ...flecks.map(([dx, dy], i) => `.f${i}{animation:f${i} ${CYCLE_MS}ms cubic-bezier(.1,.7,.3,1) ${at} infinite}@keyframes f${i}{0%,${pct - 1}%{opacity:0;transform:none}${pct}%{opacity:1;transform:none}100%{opacity:0;transform:translate(${dx}px,${dy}px)}}`),
+    `.run{animation:run ${BURST_MS}ms cubic-bezier(.45,.02,.75,.7) both}@keyframes run{0%{stroke-dashoffset:26;opacity:1}${pct}%{stroke-dashoffset:-88;opacity:1}${pct + 8}%,100%{stroke-dashoffset:-100;opacity:0}}`,
+    `.hit{animation:hit ${BURST_MS}ms ease-out both}@keyframes hit{0%,${pct - 4}%{opacity:.25}${pct}%{opacity:1}100%{opacity:.6}}`,
+    ...flecks.map(([dx, dy], i) => `.f${i}{animation:f${i} ${BURST_MS}ms cubic-bezier(.1,.7,.3,1) both}@keyframes f${i}{0%,${pct - 1}%{opacity:0;transform:none}${pct}%{opacity:1;transform:none}100%{opacity:0;transform:translate(${dx}px,${dy}px)}}`),
   ].join('')
-  const defs = `${hazeIn('far', 5, width, h)}${hazeIn('near', 2, width, h)}<radialGradient id="bloom" cx=".12" cy=".5" r=".9"><stop offset="0" stop-color="${g.accent}" stop-opacity=".62"/><stop offset=".45" stop-color="${g.accent}" stop-opacity=".2"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></radialGradient>`
-  const dash = (cls: string, len: number, color: string, w: number) => `<path class="${cls}" d="${d}" pathLength="100" stroke-dasharray="${len} 300" stroke-dashoffset="${-(100 - len)}" stroke="${color}" stroke-width="${w}"/>`
-  return svg(width, h, defs, css, `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><rect class="hit" x="${x - 14}" y="${y - 22}" width="250" height="44" rx="22" fill="url(#bloom)"/><path d="${d}" stroke="${g.accent}" stroke-width="5" opacity=".55" filter="url(#far)"/><path d="${d}" stroke="${g.accent}" stroke-width="1.6"/><g filter="url(#near)">${dash('tail', 26, g.accent, 6)}</g>${dash('tail', 26, g.head, 2)}<g filter="url(#near)">${dash('core', 5, '#ffffff', 5)}</g>${dash('core', 5, '#ffffff', 2.4)}<circle class="hit" cx="${x}" cy="${y}" r="7" fill="${g.head}" filter="url(#near)"/><circle cx="${x}" cy="${y}" r="2.2" fill="#ffffff"/>${flecks.map((_, i) => `<circle class="once f${i}" cx="${x + 2}" cy="${y}" r="${i % 2 ? 1 : 1.4}" fill="${i % 2 ? '#ffffff' : g.head}"/>`).join('')}</g>`)
+  const comet = [[26, g.accent, 7, 0.35], [26, g.head, 2.4, 1], [6, '#ffffff', 3, 1]].map(([len, color, w, o]) => `<path class="once run" d="${d}" pathLength="100" stroke-dasharray="${len} 300" stroke="${color}" stroke-width="${w}" stroke-opacity="${o}"/>`).join('')
+  return { width, source: svg(width, h, defs, css, `<g id="n${at}" class="hit">${rest}</g><g fill="none" stroke-linecap="round" stroke-linejoin="round">${comet}</g>${flecks.map((_, i) => `<circle class="once f${i}" cx="${x + 2}" cy="${y}" r="${i % 2 ? 1 : 1.5}" fill="${i % 2 ? '#ffffff' : g.head}"/>`).join('')}`) }
 }
 
-export const blankSvg = (h: number) => svg(1, h, '', '', '')
+export const blankSvg = (w: number, h: number) => `<svg xmlns="${NS}" width="${w}" height="${h}"/>`
 
-export function washSvg(g: Glow, charge: number, isHot: boolean, now: number): string {
-  const css = isHot ? `.wash{animation:wash ${CYCLE_MS}ms ease-in-out ${lag(now, CYCLE_MS)} infinite}@keyframes wash{0%,100%{opacity:.72}${Math.round(HIT * 100)}%{opacity:1}}` : ''
+export function washSvg(g: Glow, charge: number): string {
   const lit = n1(0.1 + charge * 0.4)
-  return svg(1200, 92, `<radialGradient id="w" gradientUnits="userSpaceOnUse" cx="46" cy="46" r="${Math.round(130 + charge * 120)}"><stop offset="0" stop-color="${g.accent}" stop-opacity="${lit}"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></radialGradient><linearGradient id="l"><stop offset="0" stop-color="${mix(g.edge, g.accent, 0.25 + charge * 0.75)}"/><stop offset="${n1(0.15 + charge * 0.2)}" stop-color="${g.edge}"/><stop offset="1" stop-color="${g.edge}"/></linearGradient>`, css, `<rect class="wash" width="1200" height="92" fill="url(#w)"/><rect y="91" width="1200" height="1" fill="url(#l)"/>`)
+  return svg(1200, 92, `<radialGradient id="w" gradientUnits="userSpaceOnUse" cx="46" cy="46" r="${Math.round(130 + charge * 120)}"><stop offset="0" stop-color="${g.accent}" stop-opacity="${lit}"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></radialGradient><linearGradient id="l"><stop offset="0" stop-color="${mix(g.edge, g.accent, 0.25 + charge * 0.75)}"/><stop offset="${n1(0.15 + charge * 0.2)}" stop-color="${g.edge}"/><stop offset="1" stop-color="${g.edge}"/></linearGradient>`, '', `<rect width="1200" height="92" fill="url(#w)"/><rect y="91" width="1200" height="1" fill="url(#l)"/>`)
 }
 
 const TICKS = 40
 const RING_R = 29
 const CORE = 46
 
-export function reactorSvg(g: Glow, o: { count: number; charge: number; isHot: boolean; wroteAt: number; commitAt: number; now: number }): string {
+export function reactorSvg(g: Glow, o: { count: number; charge: number; wroteAt: number; commitAt: number; now: number }): string {
   const lit = o.charge > 0 ? Math.max(1, Math.round(o.charge * TICKS)) : 0
   const spin = `transform="rotate(-90 ${CORE} ${CORE})"`
   const arc = (dash: string, color: string, w: number, more = '') => `<circle cx="${CORE}" cy="${CORE}" r="${RING_R}" pathLength="${TICKS}" stroke="${color}" stroke-width="${w}" stroke-dasharray="${dash}" ${spin} ${more}/>`
   const run = (count: number) => `${Array.from({ length: count }, () => '.62 .38').join(' ')} 0 ${TICKS}`
-  const wave = (at: number, ms: number, color: string, cls: string) => (at && o.now - at < ms ? { css: `.${cls}{transform-origin:${CORE}px ${CORE}px;animation:${cls} ${ms}ms cubic-bezier(.12,.7,.3,1) ${since(o.now - at)} both}@keyframes ${cls}{0%{opacity:.95;transform:scale(.92)}100%{opacity:0;transform:scale(1.55)}}`, body: `<circle class="once ${cls}" cx="${CORE}" cy="${CORE}" r="${RING_R}" stroke="${color}" stroke-width="2.4"/>` } : { css: '', body: '' })
+  const wave = (at: number, ms: number, color: string, cls: string) => (isLive(at, o.now) ? { css: `.${cls}{transform-origin:${CORE}px ${CORE}px;animation:${cls} ${ms}ms cubic-bezier(.12,.7,.3,1) both}@keyframes ${cls}{0%{opacity:.95;transform:scale(.92)}100%{opacity:0;transform:scale(1.55)}}`, body: `<circle class="once ${cls}" cx="${CORE}" cy="${CORE}" r="${RING_R}" stroke="${color}" stroke-width="2.4"/>` } : { css: '', body: '' })
   const hit = wave(o.wroteAt, 900, g.head, 'w1')
-  const boom = wave(o.commitAt, 1_600, '#ffffff', 'w2')
-  const orbit = o.isHot ? `<g class="orbit"><circle cx="${CORE}" cy="${CORE}" r="${RING_R}" pathLength="100" stroke="${g.head}" stroke-width="7" stroke-dasharray="14 86" stroke-linecap="round" filter="url(#mid)" opacity=".9"/><circle cx="${CORE}" cy="${CORE}" r="${RING_R}" pathLength="100" stroke="#ffffff" stroke-width="2.2" stroke-dasharray="6 94" stroke-dashoffset="-8" stroke-linecap="round"/></g>` : ''
-  const css = `${o.isHot ? `.orbit{transform-origin:${CORE}px ${CORE}px;animation:orbit ${CYCLE_MS}ms linear ${lag(o.now, CYCLE_MS)} infinite}@keyframes orbit{to{transform:rotate(360deg)}}` : ''}${hit.css}${boom.css}`
+  const boom = wave(o.commitAt, 1_000, '#ffffff', 'w2')
+  const isSpinning = isLive(o.wroteAt, o.now)
+  const orbit = isSpinning ? `<g id="n${o.wroteAt}" class="once orbit"><circle cx="${CORE}" cy="${CORE}" r="${RING_R}" pathLength="100" stroke="${g.head}" stroke-width="7" stroke-dasharray="14 86" stroke-linecap="round" filter="url(#mid)" opacity=".9"/><circle cx="${CORE}" cy="${CORE}" r="${RING_R}" pathLength="100" stroke="#ffffff" stroke-width="2.2" stroke-dasharray="6 94" stroke-dashoffset="-8" stroke-linecap="round"/></g>` : ''
+  const css = `${isSpinning ? `.orbit{transform-origin:${CORE}px ${CORE}px;animation:orbit ${BURST_MS}ms cubic-bezier(.3,.1,.3,1) both}@keyframes orbit{0%{opacity:0}15%,70%{opacity:1}100%{opacity:0;transform:rotate(360deg)}}` : ''}${hit.css}${boom.css}`
   const text = String(o.count)
   const size = text.length > 3 ? 14 : text.length > 2 ? 17 : 21
   const defs = `${haze('far', 5)}${haze('mid', 2.4)}<radialGradient id="core"><stop offset="0" stop-color="${g.accent}" stop-opacity="${n1(o.charge * 0.55)}"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></radialGradient>`
@@ -164,7 +246,7 @@ const ROLL_MS = 700
 export function tallySvg(g: Glow, roll: { from: number; to: number; at: number }, isHot: boolean, now: number): { source: string; width: number } {
   const to = String(roll.to)
   const from = String(roll.from).padStart(to.length, '0').slice(-to.length)
-  const isRolling = roll.at > 0 && now - roll.at < ROLL_MS + 400
+  const isRolling = isLive(roll.at, now)
   const step = 28
   const width = Math.ceil((to.length + 1) * DIGIT_W + 12)
   let css = ''
@@ -172,7 +254,7 @@ export function tallySvg(g: Glow, roll: { from: number; to: number; at: number }
     const x = n1(6 + (i + 1.5) * DIGIT_W)
     const was = Number(from[i] ?? 0)
     if (!isRolling || was === Number(ch)) return `<text x="${x}" y="23">${ch}</text>`
-    css += `.d${i}{animation:d${i} ${ROLL_MS + i * 90}ms cubic-bezier(.2,1.25,.35,1) ${since(now - roll.at)} both}@keyframes d${i}{from{transform:translateY(${-was * step}px)}to{transform:translateY(${-Number(ch) * step}px)}}`
+    css += `.d${i}{animation:d${i} ${ROLL_MS + i * 90}ms cubic-bezier(.2,1.25,.35,1) both}@keyframes d${i}{from{transform:translateY(${-was * step}px)}to{transform:translateY(${-Number(ch) * step}px)}}`
     return `<g class="d${i}" style="transform:translateY(${-Number(ch) * step}px)">${Array.from({ length: 10 }, (_, k) => `<text x="${x}" y="${23 + k * step}">${k}</text>`).join('')}</g>`
   }
   const body = `<text x="${n1(6 + DIGIT_W / 2)}" y="23" fill="${g.accent}">+</text>${[...to].map(digit).join('')}`
@@ -180,36 +262,18 @@ export function tallySvg(g: Glow, roll: { from: number; to: number; at: number }
   return { width, source: svg(width, 32, `<clipPath id="c"><rect width="${width}" height="32"/></clipPath>${hazeIn('far', 4, width, 32)}`, css, `<g clip-path="url(#c)" ${type}><g filter="url(#far)" opacity="${isHot ? 0.95 : 0.4}" style="fill:${g.accent}">${body}</g>${body}</g>`) }
 }
 
-export function comboSvg(g: Glow, combo: number, at: number, windowMs: number, now: number): { source: string; width: number } {
+export function comboSvg(g: Glow, combo: number, at: number, now: number): { source: string; width: number } {
   const label = `×${combo}`
   const w = 26 + label.length * 9
   const tier = combo >= 10 ? 2 : combo >= 5 ? 1 : 0
   const size = [14, 15, 16][tier] ?? 14
   const [a, b] = [[g.head, g.accent], [mix(g.head, '#ffffff', 0.6), g.accent], ['#ffffff', g.head]][tier] ?? [g.head, g.accent]
   const x = 8
-  const age = since(now - at)
-  const css = `.pop{transform-origin:${x + w / 2}px 20px;animation:pop 520ms cubic-bezier(.34,1.56,.64,1) ${age} both}@keyframes pop{0%{transform:scale(.3) rotate(-14deg);opacity:0}45%{opacity:1}60%{transform:scale(1.22) rotate(4deg)}100%{transform:none;opacity:1}}.ray{transform-origin:${x + w / 2}px 20px;animation:ray 620ms ease-out ${age} both}@keyframes ray{0%{opacity:1;transform:scale(.6)}100%{opacity:0;transform:scale(1.35)}}.left{transform-origin:${x + 4}px 0;animation:left ${windowMs}ms linear ${age} both}@keyframes left{from{transform:scaleX(1)}to{transform:scaleX(0)}}`
+  const css = isLive(at, now) ? `.pop{transform-origin:${x + w / 2}px 20px;animation:pop 520ms cubic-bezier(.34,1.56,.64,1) both}@keyframes pop{0%{transform:scale(.3) rotate(-14deg);opacity:0}45%{opacity:1}60%{transform:scale(1.22) rotate(4deg)}100%{transform:none;opacity:1}}.ray{transform-origin:${x + w / 2}px 20px;animation:ray 620ms ease-out both}@keyframes ray{0%{opacity:1;transform:scale(.6)}100%{opacity:0;transform:scale(1.35)}}` : ''
   const rays = Array.from({ length: 8 }, (_, i) => {
     const t = (i / 8) * Math.PI * 2 + 0.3
     const [cx, cy] = [x + w / 2, 20]
     return `M${n1(cx + Math.cos(t) * (w / 2 + 1))} ${n1(cy + Math.sin(t) * 13)}L${n1(cx + Math.cos(t) * (w / 2 + 8))} ${n1(cy + Math.sin(t) * 19)}`
   }).join('')
-  return { width: w + 16, source: svg(w + 16, 48, `${haze('far', 5)}<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`, css, `<path class="once ray" d="${rays}" stroke="${g.head}" stroke-width="1.6" stroke-linecap="round"/><g class="pop"><rect x="${x}" y="9" width="${w}" height="22" rx="11" fill="${b}" filter="url(#far)" opacity="${[0.75, 0.9, 1][tier]}"/><rect x="${x}" y="9" width="${w}" height="22" rx="11" fill="url(#p)"/><rect x="${x + 5}" y="10" width="${w - 10}" height="1" rx=".5" fill="#ffffff" opacity=".65"/><text x="${x + w / 2}" y="${20 + size * 0.35}" text-anchor="middle" font-family="${MONO}" font-size="${size}" font-weight="800" fill="${g.ink}">${label}</text></g><rect x="${x + 4}" y="38" width="${w - 8}" height="2" rx="1" fill="${g.off}"/><rect class="left" x="${x + 4}" y="38" width="${w - 8}" height="2" rx="1" fill="${g.head}"/>`) }
-}
-
-const SEGS = 5
-export const METER_PX = 30
-
-export function meterSvg(g: Glow, share: number, level: number, age: number): string {
-  const lit = Math.max(1, Math.round(Math.min(1, share) * SEGS))
-  const color = level <= 1 ? g.accent : level === 2 ? mix(g.accent, g.deep, 0.4) : mix(g.deep, g.accent, 0.25)
-  const tip = level === 0 ? '#ffffff' : level <= 2 ? g.head : mix(g.deep, g.head, 0.5)
-  const at = (i: number) => n1(2 + i * 5.2)
-  const cells = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => `M${at(from + i)} 10h4v4h-4z`).join('')
-  const off = `<path fill="${g.off}" d="${cells(lit, SEGS)}"/>`
-  if (level > 1) return svg(METER_PX, ROW_PX, '', '', `${off}<path fill="${color}" d="${cells(0, lit - 1)}"/><path fill="${tip}" d="${cells(lit - 1, lit)}"/>`)
-  const isNew = level === 0 && age < 900
-  const css = isNew ? Array.from({ length: lit }, (_, i) => `.s${i}{transform-box:fill-box;transform-origin:center;animation:s 320ms cubic-bezier(.34,1.56,.64,1) ${((i * 70 - age) / 1000).toFixed(2)}s both}`).join('') + '@keyframes s{from{opacity:0;transform:scale(0)}to{opacity:1;transform:none}}' : ''
-  const on = Array.from({ length: lit }, (_, i) => `<path${isNew ? ` class="s${i}"` : ''} fill="${i === lit - 1 ? tip : color}" d="${cells(i, i + 1)}"/>`).join('')
-  return svg(METER_PX, ROW_PX, hazeIn('h', 2.2, METER_PX, ROW_PX), css, `${off}<path filter="url(#h)" opacity="${level ? 0.6 : 1}" fill="${g.accent}" d="${cells(0, lit)}"/>${on}`)
+  return { width: w + 16, source: svg(w + 16, 40, `${haze('far', 5)}<linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`, css, `${css ? `<path class="once ray" d="${rays}" stroke="${g.head}" stroke-width="1.6" stroke-linecap="round"/>` : ''}<g id="n${at}" class="pop"><rect x="${x}" y="9" width="${w}" height="22" rx="11" fill="${b}" filter="url(#far)" opacity="${[0.75, 0.9, 1][tier]}"/><rect x="${x}" y="9" width="${w}" height="22" rx="11" fill="url(#p)"/><rect x="${x + 5}" y="10" width="${w - 10}" height="1" rx=".5" fill="#ffffff" opacity=".65"/><text x="${x + w / 2}" y="${20 + size * 0.35}" text-anchor="middle" font-family="${MONO}" font-size="${size}" font-weight="800" fill="${g.ink}">${label}</text></g>`) }
 }

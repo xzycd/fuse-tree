@@ -15,7 +15,7 @@ import { peekPane } from './peekpane'
 import { footerOf, activityRow, footerBar, hotkeys } from './footer'
 import { branchRow, gitHint } from './branch'
 import { searchBar } from './searchbar'
-import { reactorBar } from './reactor'
+import { reactorBar, trailBar } from './reactor'
 import { watchFrame } from './redraw'
 import type { RowsProps } from './rows'
 import { grepId, type GrepHit } from './grep'
@@ -57,6 +57,7 @@ export async function renderPane($: EngineInterface, e: PaneEvent): Promise<Rend
   return (
     <Box flexDirection="column" minHeight={Math.max(1, e.props.scroll?.bodyRows ?? 1)} backgroundColor={ground}>
       {desk ? reactorBar(f) : null}
+      {desk ? trailBar(f) : null}
       {headerBar($, f)}
       {settings.splitAt === 'top' ? split : null}
       {branchRow(f)}

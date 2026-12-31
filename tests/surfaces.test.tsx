@@ -56,7 +56,13 @@ const svgs = (tree: unknown): { key: string; alt: string; source: string }[] =>
     return { key: keyOf(n), alt: has(props, 'alt') && typeof props.alt === 'string' ? props.alt : '', source: has(props, 'source') && typeof props.source === 'string' ? props.source : '' }
   })
 
-const deskActive = (tree: unknown): string => keyOf(every(tree, n => has(n, 'type') && n.type === 'Box' && keyOf(n).startsWith('row:') && has(propsOf(n), 'backgroundColor'))[0]).slice(4)
+const deskShaded = (tree: unknown): { id: string; bg: string }[] => every(tree, n => has(n, 'type') && n.type === 'Box' && keyOf(n).startsWith('sel:')).map(n => ({ id: keyOf(n).slice(4), bg: String((propsOf(every(n, x => typeof (propsOf(x) as { backgroundColor?: unknown } | undefined)?.backgroundColor === 'string')[0]) as { backgroundColor?: string } | undefined)?.backgroundColor) }))
+const hitY = (tree: unknown, id: string): number => Math.max(0, hitIds(tree).indexOf(id))
+const deskActive = (tree: unknown): string => deskShaded(tree)[0]?.id ?? ''
+const hitIds = (tree: unknown): string[] => every(tree, n => has(n, 'type') && n.type === 'Client' && keyOf(n) === 'hit:tree').flatMap(n => {
+  const p = (propsOf(n) as { props?: { base: string; ids: string[] } }).props
+  return p ? p.ids.map(id => p.base + id) : []
+})
 const tap = (ui: { pointer: (e: { type: 'up'; x: number; y: number; in: string }) => Promise<unknown> }, id: string) => ui.pointer({ type: 'up', x: 0, y: 0, in: `button-${id}` })
 
 const clientProps = (tree: unknown, key: string): unknown => propsOf(propsOf(search(tree, n => isKeyed(n, 'Client', key))))
@@ -115,12 +121,12 @@ test('macOS Claude Code app: desktop pane draws, selects, opens with open', { ti
   for (const word of ['README.md', 'notes.md', 'src', 'main']) expect(shown).toContain(word)
   expect(shown).not.toContain('origin/main')
   expect(NERD.test(shown)).toBe(false)
-  await ui.post({ press: `${root}/README.md` }, { in: `hit:${root}/README.md` })
+  await ui.post({ press: `${root}/README.md` }, { in: 'hit:tree' })
   await clock.settle()
   expect(await texts(ui)).toMatch(/"truncate-start"},"children":\["README.md"\]/)
   const sent = await $.prompt.submit({ text: 'what is this?', wait: false, origin: { kind: 'composer' } })
   expect(JSON.stringify(sent)).toContain(`${root}/README.md`)
-  await ui.post({ press: `${root}/README.md` }, { in: `hit:${root}/README.md` })
+  await ui.post({ press: `${root}/README.md` }, { in: 'hit:tree' })
   await clock.settle()
   expect(ran).toContainEqual(['open', '--', `${root}/README.md`])
   expect(ran.some(a => a[0] === 'setsid' || a[0] === 'gio')).toBe(false)
@@ -302,10 +308,10 @@ test('desktop: k on the first row and a click on the root header never put the c
   const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), isFocused: true } })
   await clock.settle()
   const cursorOn = async () => every(await ui.drawn(), n => has(n, 'type') && n.type === 'Box' && keyOf(n).startsWith('bar:')).map(n => keyOf(n).slice(4))
-  await ui.post({ press: `${root}/a.ts` }, { in: `hit:${root}/a.ts` })
+  await ui.post({ press: `${root}/a.ts` }, { in: 'hit:tree' })
   await clock.advance(1000)
-  await ui.post({ key: 'k' }, { in: `hit:${root}/a.ts` })
-  await ui.post({ key: 'k' }, { in: `hit:${root}/a.ts` })
+  await ui.post({ key: 'k' }, { in: 'hit:tree' })
+  await ui.post({ key: 'k' }, { in: 'hit:tree' })
   await clock.settle()
   expect(await cursorOn()).toEqual([`${root}/a.ts`])
   await ui.post({ press: '\u0000root' }, { in: 'hit:root' })
@@ -1055,8 +1061,8 @@ test('opener failures show a toast instead of failing silently', { timeoutMs: 20
   await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
-  await ui.post({ press: `${root}/a.xyz` }, { in: `hit:${root}/a.xyz` })
-  await ui.post({ press: `${root}/a.xyz` }, { in: `hit:${root}/a.xyz` })
+  await ui.post({ press: `${root}/a.xyz` }, { in: 'hit:tree' })
+  await ui.post({ press: `${root}/a.xyz` }, { in: 'hit:tree' })
   await clock.settle()
   expect(ran).toContainEqual(['open', '--', `${root}/a.xyz`])
   expect(ran.some(a => a[0] === 'toast' && (a[1] ?? '').includes('No application knows how to open a.xyz'))).toBe(true)
@@ -1107,7 +1113,7 @@ for (const [surface, os] of [['desktop', 'darwin'], ['terminal', 'win32']] as co
     await clock.settle()
     const ui = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
     ran.length = 0
-    const zone = { in: surface === 'desktop' ? `hit:${root}/a.md` : 'rows' }
+    const zone = { in: surface === 'desktop' ? 'hit:tree' : 'rows' }
     await ui.post({ press: `${root}/a.md` }, zone)
     await ui.post({ press: `${root}/a.md` }, zone)
     await clock.settle()
@@ -1414,8 +1420,8 @@ test('open with preview on desktop: the whole file is drawn and the wheel goes t
   await clock.settle()
   const props = { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } }
   const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props })
-  await ui.post({ press: `${root}/a.ts` }, { in: `hit:${root}/a.ts` })
-  await ui.post({ press: `${root}/a.ts` }, { in: `hit:${root}/a.ts` })
+  await ui.post({ press: `${root}/a.ts` }, { in: 'hit:tree' })
+  await ui.post({ press: `${root}/a.ts` }, { in: 'hit:tree' })
   await clock.settle()
   const shown = JSON.stringify(await ui.drawn())
   expect(shown).toContain('line 0')
@@ -1427,7 +1433,7 @@ test('open with preview on desktop: the whole file is drawn and the wheel goes t
   expect(shown).not.toContain('"key":"rows"')
   await ui.press({ key: 'back' })
   await clock.settle()
-  for (let i = 0; i < 2; i++) await ui.post({ press: `${root}/a.md` }, { in: `hit:${root}/a.md` })
+  for (let i = 0; i < 2; i++) await ui.post({ press: `${root}/a.md` }, { in: 'hit:tree' })
   await clock.settle()
   const markdown = JSON.stringify(await ui.drawn())
   expect(markdown).toContain('"type":"Markdown"')
@@ -2536,7 +2542,7 @@ test('split preview on desktop: p does nothing and Page Down still moves the tre
   const names = Array.from({ length: 30 }, (_, i): [string, 'file'] => [`f${String(i).padStart(2, '0')}.txt`, 'file'])
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: names } }, [])
   const ui = await mountPane($, clock, root, 'desktop')
-  const zone = { in: `hit:${root}/f00.txt` }
+  const zone = { in: 'hit:tree' }
   await ui.post({ key: 'k' }, zone)
   await ui.post({ key: 'p' }, zone)
   await ui.post({ key: 'pagedown' }, zone)
@@ -2924,9 +2930,9 @@ test('desktop: a diff draws native rows with old and new line numbers, +/- marke
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['a.ts', 'file']] }, status: '## main\0 M a.ts\0', numstat: '', files: { '/home/k/proj/a.ts': 'const a = 1\nconst b = 3\nconst c = 4\n' }, patch: 'diff --git a/a.ts b/a.ts\nindex 1..2 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,3 +1,3 @@\n const a = 1\n-const b = 2\n+const b = 3\n const c = 4\n' }, [])
   const ui = await mountPane($, clock, root, 'desktop')
-  await ui.post({ press: `${root}/a.ts` }, { in: `hit:${root}/a.ts` })
+  await ui.post({ press: `${root}/a.ts` }, { in: 'hit:tree' })
   await clock.settle()
-  await ui.post({ key: 'd' }, { in: `hit:${root}/a.ts` })
+  await ui.post({ key: 'd' }, { in: 'hit:tree' })
   await clock.settle()
   const shown = JSON.stringify(await ui.drawn())
   expect(shown).not.toContain('"format":"diff"')
@@ -3214,21 +3220,21 @@ test('desktop jump mode keeps a keyboard zone with no matches, so Backspace and 
     exits: { zoxide: [127, 'zoxide: not found'] },
   }, [])
   const ui = await mountPane($, clock, root, 'desktop')
-  await ui.post({ key: 'z' }, { in: `hit:${root}/hooks` })
+  await ui.post({ key: 'z' }, { in: 'hit:tree' })
   await clock.settle()
   expect(JSON.stringify(await ui.drawn())).not.toContain('"hotkey"')
-  await ui.post({ key: 'q' }, { in: `hit:${root}/hooks` })
+  await ui.post({ key: 'q' }, { in: 'hit:tree' })
   await clock.settle()
   let shown = JSON.stringify(await ui.drawn())
   expect(shown).toContain('no matching folder')
-  expect(shown).toContain('"key":"hit:jump-none"')
-  await ui.post({ key: 'backspace' }, { in: 'hit:jump-none' })
+  expect(shown).toContain('no matching folder')
+  await ui.post({ key: 'backspace' }, { in: 'hit:tree' })
   await clock.settle()
   shown = JSON.stringify(await ui.drawn())
-  expect(shown).toContain(`"key":"hit:${root}/hooks"`)
-  await ui.post({ key: 'q' }, { in: `hit:${root}/hooks` })
+  expect(hitIds(await ui.drawn())).toContain(`${root}/hooks`)
+  await ui.post({ key: 'q' }, { in: 'hit:tree' })
   await clock.settle()
-  await ui.post({ key: 'escape' }, { in: 'hit:jump-none' })
+  await ui.post({ key: 'escape' }, { in: 'hit:tree' })
   await clock.settle()
   shown = JSON.stringify(await ui.drawn())
   expect(shown).not.toContain('no matching folder')
@@ -3240,9 +3246,9 @@ test('desktop folder diff counts and draws ++x and --x content lines as added an
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.c', 'file']] }, status: '## main\0 M src/a.c\0', numstat: '1\t1\tsrc/a.c\0', files: { '/home/k/proj/src/a.c': 'int x;\n++counter;\n' }, patch: 'diff --git a/src/a.c b/src/a.c\nindex 1..2 100644\n--- a/src/a.c\n+++ b/src/a.c\n@@ -1,2 +1,2 @@\n int x;\n---counter;\n+++counter;\n' }, [])
   const ui = await mountPane($, clock, root, 'desktop')
-  await ui.post({ press: `${root}/src` }, { in: `hit:${root}/src` })
+  await ui.post({ press: `${root}/src` }, { in: 'hit:tree' })
   await clock.settle()
-  await ui.post({ key: 'd' }, { in: `hit:${root}/src` })
+  await ui.post({ key: 'd' }, { in: 'hit:tree' })
   await clock.settle()
   const shown = JSON.stringify(await ui.drawn())
   expect(shown).toContain('"children":[" +1"]')
@@ -3262,7 +3268,7 @@ for (const [surface, options, want] of [
     const root = '/home/k/proj'
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file']] }, status: '', numstat: '', files: { '/home/k/proj/a.ts': 'const a = 1\n' } }, [])
     const ui = await mountPane($, clock, root, surface)
-    const where = surface === 'desktop' ? `hit:${root}/a.ts` : 'rows'
+    const where = surface === 'desktop' ? 'hit:tree' : 'rows'
     await ui.post({ press: `${root}/a.ts` }, { in: where })
     await ui.post({ press: `${root}/a.ts` }, { in: where })
     await clock.advance(200)
@@ -3537,10 +3543,10 @@ test('desktop goto: a path typed after z opens the path field over native rows w
   expect(JSON.stringify(await ui.drawn())).not.toContain('"hotkey"')
   expect(svgs(await ui.drawn()).some(s => s.alt === 'search')).toBe(false)
   expect(await listed()).toEqual([`${root}/hooks`, `${root}/tests`])
-  expect(JSON.stringify(await ui.drawn())).toContain(`"key":"hit:${root}/tests"`)
+  expect(hitIds(await ui.drawn())).toContain(`${root}/tests`)
   await type('~/proj/t', 'change')
   await clock.settle()
-  await ui.post({ key: 'tab' }, { in: `hit:${root}/tests` })
+  await ui.post({ key: 'tab' }, { in: 'hit:tree' })
   await clock.settle()
   expect(await value()).toBe('~/proj/tests/')
   expect(await listed()).toEqual([`${root}/tests/hooks-e2e`])
@@ -3553,7 +3559,7 @@ test('desktop goto: a path typed after z opens the path field over native rows w
   expect(every(tree, n => has(n, 'type')).length).toBeLessThan(2_000)
   await type('~/proj/tests', 'change')
   await clock.settle()
-  await ui.post({ key: 'return' }, { in: `hit:${root}/tests` })
+  await ui.post({ key: 'return' }, { in: 'hit:tree' })
   await clock.advance(100)
   await clock.settle()
   expect(await value()).toBeUndefined()
@@ -3632,18 +3638,18 @@ for (const [long, red] of [[undefined, ['big.ts']], ['50', ['big.ts', 'mid.ts']]
   })
 }
 
-test('desktop (#63): End and a reveal in 5000 files keep the target visible within the page caps', { timeoutMs: 30_000 }, async ($, on) => {
+test('desktop (#63): End and a reveal in 5000 files keep the target visible within the page caps', { timeoutMs: 30_000, options: { follow: 'on' } }, async ($, on) => {
   const root = '/Users/k/huge'
   const names = Array.from({ length: 5000 }, (_, i): [string, 'file'] => [`f${String(i).padStart(4, '0')}.txt`, 'file'])
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: names }, status: '', numstat: '' }, [])
   const ui = await mountPane($, clock, root, 'desktop')
   expect(withinPage(await ui.drawn())).toContain('f0000.txt')
-  await ui.post({ key: 'end' }, { in: `hit:${root}/f0000.txt` })
+  await ui.post({ key: 'end' }, { in: 'hit:tree' })
   await clock.settle()
   let tree = await ui.drawn()
   expect(deskRows(tree)).toContain(`${root}/f4999.txt`)
   expect(withinPage(tree)).toContain('rows above')
-  await ui.post({ key: 'home' }, { in: `hit:${root}/f4999.txt` })
+  await ui.post({ key: 'home' }, { in: 'hit:tree' })
   await clock.settle()
   await $.tool.call({ tool: 'Read', file_path: `${root}/f0900.txt` })
   await clock.settle()
@@ -3652,21 +3658,22 @@ test('desktop (#63): End and a reveal in 5000 files keep the target visible with
   await ui.unmount()
 })
 
-test('desktop: in LOC mode a window past the first 400 rows still measures and draws the LOC column for the rows it shows', { timeoutMs: 30_000, options: { column: 'loc', headers: 'on' } }, async ($, on) => {
+test('desktop: in LOC mode a window past the first 400 rows still measures and draws the LOC column for the rows it shows', { timeoutMs: 30_000, options: { follow: 'on', column: 'loc', headers: 'on' } }, async ($, on) => {
   const root = '/Users/k/huge'
   const names = Array.from({ length: 1000 }, (_, i): [string, 'file'] => [i < 400 ? `a${String(i).padStart(4, '0')}.png` : `c${String(i).padStart(4, '0')}.ts`, 'file'])
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: names }, status: '', numstat: '', loc: { [`${root} 1`]: names.filter(([n]) => n.endsWith('.ts')).map(([n]) => `${root}/${n}:42\n`).join('') } }, [])
   const ui = await mountPane($, clock, root, 'desktop')
   await $.tool.call({ tool: 'Read', file_path: `${root}/c0900.ts` })
   await clock.settle()
-  await ui.post({ press: `${root}/c0900.ts` }, { in: `hit:${root}/c0900.ts` })
+  await ui.post({ press: `${root}/c0900.ts` }, { in: 'hit:tree' })
   await clock.settle()
   const tree = await ui.drawn()
   expect(deskRows(tree)).toContain(`${root}/c0900.ts`)
   const shown = JSON.stringify(tree)
   const row = JSON.stringify(every(tree, n => has(n, 'type') && n.type === 'Box' && keyOf(n) === `row:${root}/c0900.ts`)[0])
   expect(shown).toContain('"children":["LOC"]')
-  expect(row).toContain('"children":["42"]')
+  expect(row).toContain('c0900.ts')
+  expect(svgs(tree).some(s => s.source.includes('>42</text>'))).toBe(true)
   await ui.unmount()
 })
 
@@ -4031,9 +4038,9 @@ test('the contents toggle searches file contents, groups matches per file, opens
   const desktop = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await clock.settle()
   const drawn = JSON.stringify(await desktop.drawn())
-  expect(drawn).toContain(`hit:grep:1:${root}/b.md`)
+  expect(hitIds(await desktop.drawn())).toContain(`grep:1:${root}/b.md`)
   expect(drawn).toMatch(/first \d+ of \d+ rows; keep typing to narrow/)
-  await desktop.post({ press: `grep:3:${root}/b.md` }, { in: `hit:grep:3:${root}/b.md` })
+  await desktop.post({ press: `grep:3:${root}/b.md` }, { in: 'hit:tree' })
   await clock.settle()
   expect(JSON.stringify(await desktop.drawn())).toContain('pv-head')
   await desktop.press({ key: 'back' })
@@ -4051,9 +4058,9 @@ type Mods = { shift?: true; ctrl?: true; alt?: true }
 
 async function rangeMount($: Engine, surface: 'terminal' | 'desktop') {
   const ui = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
-  const zone = (id: string) => ({ in: surface === 'desktop' ? `hit:${id}` : 'rows' })
+  const zone = (_id: string) => ({ in: surface === 'desktop' ? 'hit:tree' : 'rows' })
   const click = async (id: string, mods: Mods = {}) => {
-    const y = surface === 'desktop' ? 0 : treeRows(await ui.drawn()).rows.findIndex(r => r.id === id)
+    const y = surface === 'desktop' ? hitY(await ui.drawn(), id) : treeRows(await ui.drawn()).rows.findIndex(r => r.id === id)
     const at = { x: 2, y, button: 'left' as const, ...mods, ...zone(id) }
     await ui.pointer({ type: 'down', ...at })
     await ui.pointer({ type: 'up', ...at })
@@ -4061,10 +4068,7 @@ async function rangeMount($: Engine, surface: 'terminal' | 'desktop') {
   const shaded = async (): Promise<{ id: string; bg: string }[]> => {
     const tree = await ui.drawn()
     if (surface === 'desktop') {
-      return every(tree, n => has(n, 'type') && n.type === 'Box' && keyOf(n).startsWith('row:')).flatMap(n => {
-        const props = propsOf(n)
-        return has(props, 'backgroundColor') && typeof props.backgroundColor === 'string' && props.backgroundColor !== DESK.cursor ? [{ id: keyOf(n).slice(4), bg: props.backgroundColor }] : []
-      })
+      return deskShaded(tree).filter(s => s.bg !== DESK.cursor)
     }
     const specs = treeRows(tree).rows
     return kids(await ui.drawn({ in: 'rows' })).flatMap((box, i) => {
@@ -4268,7 +4272,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(JSON.stringify(tree)).toContain('2 marked')
     if (surface === 'desktop') expect(every(tree, n => isKeyed(n, 'Box', `bar:${root}/c.txt`))).toHaveLength(1)
     if (surface === 'desktop') {
-      const bg = (id: string) => (propsOf(search(tree, n => isKeyed(n, 'Box', `row:${root}/${id}`))) as { backgroundColor?: string } | undefined)?.backgroundColor
+      const bg = (id: string) => deskShaded(tree).find(s => s.id === `${root}/${id}`)?.bg
       expect(bg('c.txt')).toBe(DESK.cursor)
       expect(bg('a.txt')).toBeDefined()
       expect(bg('a.txt')).not.toBe(DESK.cursor)
@@ -4415,7 +4419,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await ui.unmount()
   })
 
-  test(`with auto-collapse on, a shift+click range ending in a folder Claude opened keeps that folder open, on the ${surface}`, { timeoutMs: 20_000, options: { collapse: 'on' } }, async ($, on) => {
+  test(`with auto-collapse on, a shift+click range ending in a folder Claude opened keeps that folder open, on the ${surface}`, { timeoutMs: 20_000, options: { collapse: 'on', follow: 'on' } }, async ($, on) => {
     const root = '/home/k/proj'
     const clock = world(on, RANGE_WORLD(root), [])
     await $.session.start({ cwd: root, surface, isInteractive: true })
@@ -4446,7 +4450,7 @@ for (const [surface, env, want] of [
     const root = '/home/k/proj'
     const clock = world(on, { os: 'linux', env, cwd: root, top: root, status: '## main\0', numstat: '', dirs: { [root]: [['src', 'dir']], [`${root}/src`]: [['a.ts', 'file']] } }, ran)
     const ui = await mountPane($, clock, root, surface)
-    const zone = (id: string) => ({ in: surface === 'desktop' ? `hit:${id}` : 'rows' })
+    const zone = (_id: string) => ({ in: surface === 'desktop' ? 'hit:tree' : 'rows' })
     await ui.post({ press: `${root}/src` }, zone(`${root}/src`))
     await clock.settle()
     await ui.post({ press: `${root}/src/a.ts` }, zone(`${root}/src/a.ts`))
@@ -4588,8 +4592,8 @@ for (const [surface, groups, want] of [
     await clock.settle()
     const ui = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 80 } } })
     await clock.settle()
-    await ui.post({ key: 'k' }, { in: surface === 'desktop' ? `hit:${root}/lib` : 'rows' })
-    await ui.post({ key: 'd' }, { in: surface === 'desktop' ? `hit:${root}/lib` : 'rows' })
+    await ui.post({ key: 'k' }, { in: surface === 'desktop' ? 'hit:tree' : 'rows' })
+    await ui.post({ key: 'd' }, { in: surface === 'desktop' ? 'hit:tree' : 'rows' })
     await clock.settle()
     const tree = await ui.drawn()
     if (surface === 'desktop') expect(svgs(tree).map(s => s.alt).filter(a => a.startsWith('group ') || a.startsWith('file '))).toEqual([...want])
@@ -4642,7 +4646,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await clock.advance(200)
     await clock.settle()
     const id = `grep:1500:${root}/big.txt`
-    await ui.post({ press: id }, { in: surface === 'desktop' ? `hit:${id}` : 'rows' })
+    await ui.post({ press: id }, { in: surface === 'desktop' ? 'hit:tree' : 'rows' })
     await clock.settle()
     await clock.advance(100)
     await clock.settle()
@@ -4917,7 +4921,7 @@ test('touched only on the desktop: content search rows follow the touched set as
   await clock.settle()
   await tap(ui, 'touched')
   await clock.settle()
-  await ui.post({ key: 'q' }, { in: `hit:${root}/a.ts` })
+  await ui.post({ key: 'q' }, { in: 'hit:tree' })
   await ui.input({ key: 'q', text: 'needle', kind: 'change' })
   await settled()
   expect(await grepRows()).toEqual([`grep:0:${root}/a.ts`, `grep:1:${root}/a.ts`])
@@ -5176,7 +5180,7 @@ test('desktop: content results stay inside the drawing budget and say how many r
   const long = `${'d'.repeat(200)}`
   const clock = world(on, grepWorld(root, `${Array.from({ length: 200 }, (_, i) => `${long}/f${i}.ts\x001\x00${'x'.repeat(300)}`).join('\n')}\n`), [])
   const ui = await mountPane($, clock, root, 'desktop')
-  await ui.post({ key: 'q' }, { in: `hit:${root}/a.ts` })
+  await ui.post({ key: 'q' }, { in: 'hit:tree' })
   await ui.input({ key: 'q', text: 'x', kind: 'change' })
   await clock.settle()
   await clock.advance(200)
@@ -5270,7 +5274,8 @@ test('desktop (#47): a key that reaches every Client in the pane moves the curso
   const mounted = clientKeys(await ui.drawn())
   const rows = (mounted.get('hooks/hit.tsx') ?? []).filter(k => k !== 'hit:root')
   const all = [...mounted.values()].flat()
-  expect(rows.length).toBeGreaterThan(30)
+  expect(rows).toEqual(['hit:tree'])
+  expect(hitIds(await ui.drawn()).length).toBeGreaterThan(30)
   const cursor = async () => {
     const lit: string[] = []
     const walk = (n: unknown): void => {
@@ -5278,14 +5283,14 @@ test('desktop (#47): a key that reaches every Client in the pane moves the curso
       if (!n || typeof n !== 'object') return
       const o = n as { props?: { key?: unknown; backgroundColor?: unknown } }
       const key = o.props?.key
-      if (typeof key === 'string' && key.startsWith('row:') && o.props?.backgroundColor) lit.push(key.slice(4))
+      if (typeof key === 'string' && key.startsWith('sel:')) lit.push(key.slice(4))
       Object.values(n).forEach(walk)
     }
     walk(await ui.drawn())
     return lit
   }
-  await ui.pointer({ type: 'down', x: 0, y: 0, button: 'left', in: rows[5] })
-  await ui.pointer({ type: 'up', x: 0, y: 0, button: 'left', in: rows[5] })
+  await ui.pointer({ type: 'down', x: 0, y: 5, button: 'left', in: 'hit:tree' })
+  await ui.pointer({ type: 'up', x: 0, y: 5, button: 'left', in: 'hit:tree' })
   await clock.advance(1000)
   await clock.settle()
   expect(await cursor()).toEqual([`${root}/f05.ts`])
@@ -5299,7 +5304,7 @@ test('desktop (#47): a key that reaches every Client in the pane moves the curso
   await clock.advance(1000)
   await clock.settle()
   const left = clientKeys(await ui.drawn()).get('hooks/hit.tsx') ?? []
-  expect(left).not.toContain(`hit:${root}/f05.ts`)
+  expect(hitIds(await ui.drawn())).not.toContain(`${root}/f05.ts`)
   await new Promise(done => setTimeout(done, 1600))
   const before = await cursor()
   for (const k of left) await ui.key({ key: 'j', in: k })
@@ -5386,7 +5391,7 @@ function pageFrame() {
   return { wire, mount }
 }
 
-const isHitProps = (v: unknown): v is HitProps => has(v, 'id') && typeof v.id === 'string' && (!has(v, 'keys') || v.keys === false)
+const isHitProps = (v: unknown): v is HitProps => ((has(v, 'id') && typeof v.id === 'string') || (has(v, 'base') && typeof v.base === 'string' && has(v, 'ids') && Array.isArray(v.ids) && v.ids.every(x => typeof x === 'string'))) && (!has(v, 'keys') || v.keys === false)
 const isButtonProps = (v: unknown): v is ButtonProps => has(v, 'id') && typeof v.id === 'string' && has(v, 'label') && typeof v.label === 'string' && has(v, 'dim') && typeof v.dim === 'boolean'
 
 function clientsOf(tree: unknown): { module: string; props: unknown }[] {
@@ -5410,7 +5415,8 @@ test('desktop (#94): a big tree mounting while four rows shimmer and a key is he
   for (const n of ['f00.ts', 'f01.ts', 'f02.ts', 'f03.ts']) await $.tool.call({ tool: 'Read', file_path: `${root}/${n}` })
   await clock.settle()
   const drawn = clientsOf(await ui.drawn())
-  expect(drawn.filter(c => c.module === 'hooks/hit.tsx').length).toBeGreaterThan(100)
+  expect(drawn.length).toBeLessThan(16)
+  expect(hitIds(await ui.drawn()).length).toBeGreaterThan(100)
   expect(drawn.filter(c => c.module === 'hooks/rows.tsx').length).toBe(0)
   const frame = pageFrame()
   const mounted = drawn.map(c => {
@@ -5420,7 +5426,7 @@ test('desktop (#94): a big tree mounting while four rows shimmer and a key is he
     return client
   })
   for (const client of mounted) client.run(1000)
-  const row = mounted[drawn.findIndex(c => c.module === 'hooks/hit.tsx' && isHitProps(c.props) && c.props.id === `${root}/f05.ts`)]
+  const row = mounted[drawn.findIndex(c => c.module === 'hooks/hit.tsx' && isHitProps(c.props) && 'ids' in c.props && c.props.ids.length > 100)]
   expect(row).toBeDefined()
   for (let i = 0; i < 30; i++) row?.key({ key: 'j' })
   expect(frame.wire.sent).toBeLessThan((PAGE_LIMIT * 3) / 4)
@@ -5439,7 +5445,7 @@ test('desktop: a click on the root header leaves the keys with the tree rows', {
       if (!n || typeof n !== 'object') return
       const o = n as { props?: { key?: unknown; backgroundColor?: unknown } }
       const key = o.props?.key
-      if (typeof key === 'string' && key.startsWith('row:') && o.props?.backgroundColor) lit.push(key.slice(4))
+      if (typeof key === 'string' && key.startsWith('sel:')) lit.push(key.slice(4))
       Object.values(n).forEach(walk)
     }
     walk(await ui.drawn())
@@ -5477,13 +5483,13 @@ const selected = async ($: Engine) => JSON.stringify(await $.prompt.submit({ tex
 const sqlFiles = (n: number) => Array.from({ length: n }, (_, i): [string, 'file'] => [`m${String(i + 1).padStart(3, '0')}.sql`, 'file'])
 
 async function openMigrations(ui: Awaited<ReturnType<typeof deskPane>>['ui'], clock: Awaited<ReturnType<typeof deskPane>>['clock'], root: string, folder = 'migrations') {
-  await ui.post({ press: `${root}/${folder}` }, { in: `hit:${root}/${folder}` })
+  await ui.post({ press: `${root}/${folder}` }, { in: 'hit:tree' })
   await clock.settle()
-  await ui.post({ key: 'l' }, { in: `hit:${root}/${folder}` })
+  await ui.post({ key: 'l' }, { in: 'hit:tree' })
   await clock.settle()
 }
 
-const drawnHits = (tree: unknown) => every(tree, n => has(n, 'type') && n.type === 'Client' && keyOf(n).startsWith('hit:')).map(n => keyOf(n).slice(4))
+const drawnHits = hitIds
 
 test('desktop (#63): an open ignored folder of 300 entries stays under the page caps', { timeoutMs: 30_000 }, async ($, on) => {
   const root = '/Users/k/app'
@@ -5493,11 +5499,11 @@ test('desktop (#63): an open ignored folder of 300 entries stays under the page 
   const tree = await ui.drawn()
   const text = withinPage(tree)
   expect(text).toContain('package-number-000')
-  expect(svgs(tree).filter(s => s.alt === 'ignored by git').length).toBeGreaterThan(10)
+  expect(svgs(tree).some(s => s.source.split('href="#ban"').length > 10)).toBe(true)
   await ui.unmount()
 })
 
-test('desktop (#63): revealing a file 12 folders deep stays under the page caps', { timeoutMs: 30_000 }, async ($, on) => {
+test('desktop (#63): revealing a file 12 folders deep stays under the page caps', { timeoutMs: 30_000, options: { follow: 'on' } }, async ($, on) => {
   const root = '/Users/k/service'
   const dirs: World['dirs'] = {}
   let dir = root
@@ -5528,7 +5534,7 @@ test('desktop (#63): End, Home and a click deep in a long cut list keep the curs
   const first = withinPage(await ui.drawn())
   expect(first).toContain('m001.sql')
   expect(first).toContain('more rows')
-  await ui.post({ key: 'end' }, { in: `hit:${root}/migrations` })
+  await ui.post({ key: 'end' }, { in: 'hit:tree' })
   await clock.settle()
   let tree = await ui.drawn()
   withinPage(tree)
@@ -5536,14 +5542,15 @@ test('desktop (#63): End, Home and a click deep in a long cut list keep the curs
   expect(drawnHits(tree)).toContain(`${root}/migrations/m300.sql`)
   const deep = `${root}/migrations/m280.sql`
   expect(drawnHits(tree)).toContain(deep)
-  await ui.pointer({ type: 'down', x: 0, y: 0, button: 'left', in: `hit:${deep}` })
-  await ui.pointer({ type: 'up', x: 0, y: 0, button: 'left', in: `hit:${deep}` })
+  const deepAt = { y: hitY(tree, deep) }
+  await ui.pointer({ type: 'down', x: 0, ...deepAt, button: 'left', in: 'hit:tree' })
+  await ui.pointer({ type: 'up', x: 0, ...deepAt, button: 'left', in: 'hit:tree' })
   await clock.advance(1000)
   await clock.settle()
   tree = await ui.drawn()
   expect(drawnHits(tree)).toContain(deep)
   expect(await selected($)).toContain(deep)
-  await ui.post({ key: 'home' }, { in: `hit:${deep}` })
+  await ui.post({ key: 'home' }, { in: 'hit:tree' })
   await clock.settle()
   tree = await ui.drawn()
   withinPage(tree)
@@ -5639,7 +5646,7 @@ test('desktop: no row in the tree, the jump list or its empty note is drawn tall
   const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), isFocused: true } })
   await clock.settle()
   expect(tallBoxes(await ui.drawn())).toEqual([])
-  await ui.post({ key: 'z' }, { in: `hit:${root}/a.ts` })
+  await ui.post({ key: 'z' }, { in: 'hit:tree' })
   await clock.advance(100)
   await clock.settle()
   expect(JSON.stringify(await ui.drawn())).toContain('jump:')
@@ -5778,7 +5785,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 }
 
 for (const [set, surface] of [['plain', 'terminal'], ['auto', 'desktop']] as const) {
-  test(`${surface}: AGENTS.md, CLAUDE.md and .claude/rules/*.md share an icon of their own, apart from README.md`, { timeoutMs: 20_000, options: { glyphs: set } }, async ($, on) => {
+  test(`${surface}: AGENTS.md, CLAUDE.md and .claude/rules/*.md share an icon of their own, apart from README.md`, { timeoutMs: 20_000, options: { glyphs: set, follow: 'on' } }, async ($, on) => {
     const root = '/Users/k/proj'
     const clock = world(on, {
       os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: root,
@@ -5791,7 +5798,7 @@ for (const [set, surface] of [['plain', 'terminal'], ['auto', 'desktop']] as con
     const tree = await ui.drawn()
     const icon = (path: string) => (surface === 'terminal'
       ? treeRows(tree).rows.find(r => r.id === `${root}/${path}`)?.left[2]?.t
-      : [...(svgs(tree).find(s => s.alt === `file ${path.split('/').pop()}`)?.source ?? '').matchAll(/ d="([^"]+)"/g)].at(-1)?.[1])
+      : new RegExp(`<use href="#([a-z-]+)" x="[\\d.]+" y="${hitIds(tree).indexOf(`${root}/${path}`) * 24 + 5}"`).exec(svgs(tree).find(s => s.alt.endsWith('files and folders'))?.source ?? '')?.[1])
     expect(icon('AGENTS.md')).toBeDefined()
     for (const path of ['CLAUDE.md', '.claude/rules/x.md']) expect([path, icon(path)]).toEqual([path, icon('AGENTS.md')])
     expect(icon('README.md')).toBeDefined()
@@ -5851,7 +5858,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       return { value: { isCopied: true } }
     })
     const ui = await mountPane($, clock, root, surface)
-    const zone = (id: string) => ({ in: surface === 'desktop' ? `hit:${id}` : 'rows' })
+    const zone = (_id: string) => ({ in: surface === 'desktop' ? 'hit:tree' : 'rows' })
     await ui.post({ press: `${root}/src` }, zone(`${root}/src`))
     await clock.settle()
     await ui.post({ press: `${root}/src/deep.ts` }, zone(`${root}/src/deep.ts`))

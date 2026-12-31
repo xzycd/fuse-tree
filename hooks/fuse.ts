@@ -1,5 +1,5 @@
 import type { Row } from './tree'
-import { COLD, heat, latestWrite, levelAt } from './heat'
+import { COLD, focusAt, heat, levelAt } from './heat'
 import type { Stop } from './glow'
 import { ancestorsOf, inside } from './tree'
 
@@ -15,7 +15,7 @@ export function fusesOf(root: string, rows: readonly Row[], now: number, canSpar
     .map(([id, t]) => ({ id, level: levelAt(id, now), at: t.at }))
     .filter(t => t.level < COLD)
     .sort((a, b) => a.level - b.level || b.at - a.at)
-  const live = canSpark ? latestWrite(root, now) : null
+  const live = canSpark ? focusAt(root, now) : null
   let spark: Fuse | null = null
   for (const t of hot) {
     if (byRow.size >= FUSES) break

@@ -1,7 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 import { BRANCH_ROW } from '../hooks/consts'
+import { hitProps } from '../hooks/deskrows'
+import { rowAt } from '../hooks/hit'
 import { GLOWS, heatInk, soft } from '../hooks/glow'
-import { COLD, chargeAt, comboNow, douse, heat, hottestIn, ignite, latestWrite, levelAt } from '../hooks/heat'
+import { COLD, chargeAt, comboNow, douse, focusAt, heat, hottestIn, ignite, latestWrite, levelAt } from '../hooks/heat'
 import { type Ran, type World, has, kids, mountPane, propsOf, texts, world } from './world'
 
 const T0 = 1_800_000_000_000
@@ -119,7 +121,56 @@ for (const [option, hud, accent] of [['match', 'ice', '#3da9ff'], ['match', unde
     await ui.unmount()
   })
 
-test('desktop: an edit reads git once and scans no folder it already dated', { timeoutMs: 20_000, options: { column: 'date' } }, async ($, on) => {
+test('a click lands on the row under the pointer at any height the app gives the list', () => {
+  const mid = (row: number, count: number, height: number) => ((row + 0.5) * height) / count
+  for (const [count, height] of [[1, 1.2], [7, 8], [150, 180], [40, 40], [12, 30]] as const)
+    for (const row of [0, Math.floor(count / 2), count - 1]) expect(rowAt(mid(row, count, height), count, height)).toBe(row)
+  expect(rowAt(3, 10, 0)).toBe(3)
+  expect(rowAt(99, 10, 12)).toBe(9)
+})
+
+test('the click zone shares its longest common folder, and copes with rows that carry no path', () => {
+  expect(hitProps(['/a/b/x', '/a/b/c/y', '/a/b'])).toEqual({ base: '/a/', ids: ['b/x', 'b/c/y', 'b'] })
+  expect(hitProps(['/a/x', ''])).toEqual({ base: '', ids: ['/a/x', ''] })
+  expect(hitProps(['', '/a/x'])).toEqual({ base: '', ids: ['', '/a/x'] })
+  expect(hitProps(['C:/k/x', 'C:/k/y'])).toEqual({ base: 'C:/k/', ids: ['x', 'y'] })
+})
+
+test('the spark stays on a file for over a second before it moves, and the last three files keep their places', () => {
+  douse()
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(n => `${root}/${n}.ts`) as [string, string, string, string]
+  ignite({ [a]: 'orange' }, T0)
+  expect(focusAt(root, T0)?.id).toBe(a)
+  ignite({ [b]: 'orange' }, T0 + 300)
+  expect(focusAt(root, T0 + 300)?.id).toBe(a)
+  expect(focusAt(root, T0 + 1_300)?.id).toBe(b)
+  ignite({ [c]: 'orange' }, T0 + 2_000)
+  ignite({ [a]: 'orange' }, T0 + 3_000)
+  expect(heat.trail.map(t => t.id)).toEqual([a, b, c])
+  ignite({ [d]: 'orange' }, T0 + 4_000)
+  expect(heat.trail.map(t => t.id)).toEqual([a, d, c])
+  douse()
+})
+
+test('desktop: edits in a closed folder leave every row where it was and light the folder', { timeoutMs: 20_000 }, async ($, on) => {
+  douse()
+  const clock = world(on, WORLD(), [])
+  const ui = await mountPane($, clock, root, 'desktop')
+  const rows = async () => JSON.stringify(await ui.drawn()).match(/"key":"row:[^"]+"/g)
+  const before = await rows()
+  await $.tool.call({ tool: 'Edit', file_path: file, old_string: 'a', new_string: 'b' })
+  await $.tool.call({ tool: 'Read', file_path: `${root}/src/c.ts` })
+  await clock.settle()
+  expect(await rows()).toEqual(before)
+  expect(before).toEqual([`"key":"row:${root}/src"`, `"key":"row:${root}/b.md"`])
+  expect(JSON.stringify(await ui.drawn())).toContain(`"key":"trail:${file}"`)
+  await ui.post({ press: file }, { in: 'hit:trail' })
+  await clock.settle()
+  expect(await rows()).toContain(`"key":"row:${file}"`)
+  await ui.unmount()
+})
+
+test('desktop: an edit reads git once and scans no folder it already dated', { timeoutMs: 20_000, options: { follow: 'on', column: 'date' } }, async ($, on) => {
   douse()
   const ran: Ran = []
   const clock = world(on, WORLD(), ran)
@@ -135,5 +186,21 @@ test('desktop: an edit reads git once and scans no folder it already dated', { t
   await edit(`${root}/src/c.ts`)
   const kinds = ran.slice(from).map(a => (a[0] === 'git' ? a.find(x => ['status', 'diff', 'rev-parse'].includes(x)) : a[0]))
   expect(kinds).toEqual(['status', 'diff', 'status', 'diff'])
+  await ui.unmount()
+})
+
+test('desktop: a click on a fixed row whose file is gone drops the row and leaves the cursor alone', { timeoutMs: 20_000 }, async ($, on) => {
+  douse()
+  const ran: Ran = []
+  const lost = `${root}/src/lost.ts`
+  const clock = world(on, WORLD(), ran)
+  const ui = await mountPane($, clock, root, 'desktop')
+  await $.tool.call({ tool: 'Edit', file_path: lost, old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  await ui.post({ press: lost }, { in: 'hit:trail' })
+  await clock.settle()
+  expect(JSON.stringify(await ui.drawn())).not.toContain('"key":"trail"')
+  expect(JSON.stringify(await ui.drawn())).not.toContain(`"key":"sel:${lost}"`)
+  expect(ran.some(a => a[0] === 'toast' && (a[1] ?? '').endsWith('src/lost.ts is gone'))).toBe(true)
   await ui.unmount()
 })

@@ -33,6 +33,7 @@ type Settings = {
   rightClickAbsolute: boolean
   followWork: boolean
   followClaude: boolean
+  isCalm: boolean
   showReads: boolean
   showWrites: boolean
   shimmerOn: boolean
@@ -73,6 +74,7 @@ export const settings: Settings = {
   rightClickAbsolute: false,
   followWork: true,
   followClaude: true,
+  isCalm: true,
   showReads: true,
   showWrites: true,
   shimmerOn: true,
