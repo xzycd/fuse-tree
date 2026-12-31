@@ -234,7 +234,8 @@ export const register: Register = (on, options: FuseOptions) => {
     const result = await next(e)
     if (!e.agentId) {
       working.mainBusy = false
-      endWork($)
+      endWork()
+      if (ui.nativeScroll) redraw($)
       void considerWork($)
     }
     return result
@@ -246,7 +247,7 @@ export const register: Register = (on, options: FuseOptions) => {
     tree.cached = null
     tree.session += 1
     douse()
-    working.doing = null
+    endWork()
     guarding.guards = {}
     guarding.guardsLoaded = null
     tree.watcher?.stop()

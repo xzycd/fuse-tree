@@ -77,7 +77,7 @@ export function chargeAt(root: string, now: number): number {
 
 export function latestWrite(root: string, now: number): { id: string; at: number } | null {
   let last: { id: string; at: number } | null = null
-  for (const [id, t] of heat.touches) if (t.kind === 'write' && inside(root, id) && levelOf(t, now) <= (heat.isBusy ? 1 : 0) && (!last || t.at >= last.at)) last = { id, at: t.at }
+  for (const [id, t] of heat.touches) if (t.kind === 'write' && inside(root, id) && levelOf(t, now) <= (heat.isBusy ? 2 : 0) && (!last || t.at >= last.at)) last = { id, at: t.at }
   return last
 }
 

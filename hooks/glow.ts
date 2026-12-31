@@ -63,7 +63,9 @@ export const typeInk = (g: Glow, icon: IconName): string => {
   return hue ? mix(hue, g.mute, g.name !== 'mono' && hueGap(hue, g.accent) < 25 ? 0.6 : 0.25) : g.mute
 }
 
-export const litInk = (g: Glow): string => mix(mix(g.head, g.accent, 0.35), g.mute, g.name === 'mono' ? 0.32 : 0)
+export const litInk = (g: Glow): string => mix(mix(g.head, g.accent, 0.35), g.mute, g.name === 'mono' ? 0.2 : 0)
+
+export const echoInk = (g: Glow, level: number): string => (g.name === 'mono' ? mix(g.head, g.mute, 0.42) : heatInk(g, level, 'write'))
 
 export const emberInk = (g: Glow): string => mix(g.text, g.head, 0.35)
 

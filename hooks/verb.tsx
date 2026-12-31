@@ -26,16 +26,19 @@ const Verb: ClientModule<VerbProps, number> = (props, surface) => {
     const now = Date.now()
     const { word, at } = wordAt(ref.props, now)
     const text = `${word}…`
-    return { text, runs: isResting ? [] : runsOf(text, now - at) }
+    return { text, runs: runsOf(text, now - at) }
   }
-  ref.stop ??= surface.every(TICK_MS, () => {
+  if (isResting) {
+    ref.stop?.()
+    ref.stop = undefined
+  } else ref.stop ??= surface.every(TICK_MS, () => {
     const { text, runs } = scene()
     const frame = `${text}${frameOf(runs)}`
     if (frame === ref.frame) return
     ref.frame = frame
     surface.setState((surface.state ?? 0) + 1)
   })
-  const { text, runs } = scene()
+  const { text, runs } = isResting ? { text: scene().text, runs: [] } : scene()
   const line = (color: string, strength: number) => (
     <Text size="footnote">{runs.map((r, i) => <Text key={`run-${i}`} color={inkAt(color, r.alpha * strength)}>{r.text}</Text>)}</Text>
   )

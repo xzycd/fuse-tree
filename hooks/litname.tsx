@@ -7,8 +7,9 @@ export const WAVE_MS = 4_000
 export const WAVE_STEP_MS = 120
 export const ECHO_STEP_MS = 160
 export const ECHO_POWER = 0.6
+const PX_PER_LETTER = 7.5
 
-export function litNames(c: Pick<Look, 'g' | 'Box' | 'Client' | 'Svg'>, key: string, left: number, count: number, lights: LitRow[], isOnce: boolean, right = 0) {
+export function litNames(c: Pick<Look, 'g' | 'Box' | 'Client' | 'Svg'>, key: string, left: number, count: number, lights: LitRow[], isOnce: boolean, space: number, right = 0) {
   const { g, Box, Client, Svg } = c
   const rows = [...lights].sort((a, b) => a.row - b.row)
   const first = rows[0]?.row ?? 0
@@ -21,7 +22,7 @@ export function litNames(c: Pick<Look, 'g' | 'Box' | 'Client' | 'Svg'>, key: str
         <Box position="absolute" top={-0.3} left={0} right={0} bottom={-0.3} flexDirection="row">
           <Svg source={blankSvg(left, 1)} alt="" width={left} height={1} />
           <Box flexGrow={1} flexShrink={1} marginLeft={-1}>
-            <Client key={key} module="./lit.tsx" props={{ rows: rows.map(r => ({ ...r, row: r.row - first })), count: span, isOnce, peak: '#ffffff', glow: isOnce ? g.commit : g.accent } satisfies LitProps} width="100%" height="100%" />
+            <Client key={key} module="./lit.tsx" props={{ rows: rows.map(r => ({ ...r, row: r.row - first })), count: span, isOnce, room: Math.max(1, Math.floor((space - left) / PX_PER_LETTER)), peak: '#ffffff', glow: isOnce ? g.commit : g.accent } satisfies LitProps} width="100%" height="100%" />
           </Box>
         </Box>
       </Box>

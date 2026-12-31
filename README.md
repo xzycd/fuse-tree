@@ -5,7 +5,7 @@ A file tree for Claude Code that shows where Claude is working and otherwise sta
 ![The pane in three colour sets: ember, ice and violet](docs/panes.png)
 
 - The last three files Claude changed keep fixed rows at the top. Click one to find it in the tree.
-- A file Claude just wrote burns white on a lit row, then cools over ten minutes.
+- While Claude works, a light runs through the letters of the file it is editing, the way the CLI lights its own working verb. The file then cools over ten minutes.
 - When Claude works inside a closed folder, the folder glows and stays closed. Set `Follow Claude` to `on` if you want folders to open and the tree to scroll along.
 - The big number is lines added since the last commit. The number in the ring is how many files changed. Outside a git repo the ring counts files Claude touched, and the last three files sit beside it.
 - Edits less than 45 seconds apart chain into a badge (×2, ×3, …), and the ring charges while the chain lasts.
@@ -16,7 +16,7 @@ Each colour set picks its own shades, but the jobs stay the same.
 
 | Colour | Job |
 |---|---|
-| The set's own colour, with a glow | Claude wrote this. White is seconds old. |
+| The set's own colour, with a glow | Claude wrote this. The brighter it is, the more recent. |
 | Muted name on a dotted branch | Claude read this in the last minute |
 | Mint, sky or lilac | Committed, and commits not pushed yet (↑) |
 | Lime, lemon or green | Lines added, new files |
@@ -29,13 +29,18 @@ The five squares on a row show how big its change is next to the biggest one in 
 
 ## What moves
 
-Everything below plays once when it happens, then stops. Nothing loops.
+Two things keep moving while Claude works, and stop when it stops:
+
+- A light crosses the name being edited every 2.4 seconds. Other files written in the last half minute answer it, softer and a beat later.
+- A word beside the folder name says what Claude is doing: Writing, Reading, Searching, Running, Browsing, Delegating, Committing. Between tools it goes back to Musing.
+
+Both pause when the window loses focus. Everything else plays once:
 
 - A spark runs down the branch to the file being edited. It stays on a file for at least 1.2 seconds, so quick edits across several files don't make it flicker.
 - New ticks on the ring light up one after another, and the squares on the edited row fill in with a short white peak.
 - The line count rolls to its new value, last digit first.
 - A chain that reaches 10, 25, 50 or 100 edits sends a white lap around the ring.
-- A commit sends two rings out, sweeps a line under the header and ticks off the files it took.
+- A commit sends two rings out, sweeps a line under the header, ticks off the files it took and lights their names once.
 
 ## Install
 

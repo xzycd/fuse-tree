@@ -23,9 +23,9 @@ export function crestAt(ms: number, span: number, isOnce = false): number | null
   return u >= 1 ? null : -LEAD + (span + LEAD + TAIL) * u * u * (3 - 2 * u)
 }
 
-export function runsOf(text: string, ms: number, isOnce = false): Run[] {
+export function runsOf(text: string, ms: number, isOnce = false, room = Infinity): Run[] {
   const letters = [...text]
-  const crest = crestAt(ms, letters.reduce((sum, ch) => sum + advance(ch), 0), isOnce)
+  const crest = crestAt(ms, Math.min(room, letters.reduce((sum, ch) => sum + advance(ch), 0)), isOnce)
   if (crest === null) return []
   const runs: Run[] = []
   let x = 0

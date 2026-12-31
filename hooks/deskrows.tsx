@@ -4,7 +4,7 @@ import type { Grid } from './cells'
 import type { Columns } from './columns'
 import { type Specs, ROWS_BUDGET } from './specs'
 import { nodeIcon, nodeWidth, ink, DESK, DESK_GIT, ROW_PX, rowSvg, STEP_PX, GAP_PX } from './svg'
-import { type Kind, blankSvg, emberInk, haloInk, heatInk, litInk, sparkSvg, sparkTop, cellsOf, tailSvg, treeSvg, typeInk } from './glow'
+import { type Kind, blankSvg, echoInk, emberInk, haloInk, heatInk, litInk, sparkSvg, sparkTop, cellsOf, tailSvg, treeSvg, typeInk } from './glow'
 import { COLD, heat, rolled } from './heat'
 import { ECHO_POWER, ECHO_STEP_MS, LAND_MS, litNames, WAVE_MS, WAVE_STEP_MS } from './litname'
 import { fusesOf } from './fuse'
@@ -189,7 +189,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
     const held = isDir && !p.r.open ? (t.counts[p.n.id] ?? [0, 0, 0]).reduce((sum, x) => sum + x, 0) : 0
     const isChanged = Boolean(p.status || held) && !isGone
     const isWarm = level < COLD && !(isDir && kind === 'read')
-    const color = k === litRow ? litInk(g) : isWarm ? heatInk(g, isDir && kind === 'write' ? Math.min(3, level + 1) : level, kind) : isQuiet || isGone ? DESK.muted : isChanged ? emberInk(g) : DESK.soft
+    const color = k === litRow ? litInk(g) : litRow !== undefined && heat.isBusy && kind === 'write' && level <= 1 && !isDir ? echoInk(g, level) : isWarm ? heatInk(g, isDir && kind === 'write' ? Math.min(3, level + 1) : level, kind) : isQuiet || isGone ? DESK.muted : isChanged ? emberInk(g) : DESK.soft
     return { p, k, isDir, onPath, level, kind, isWarm, isQuiet, isGone, held, isChanged, color, lines: isDir && p.r.open ? 0 : linesOf(p.n.id) }
   })
   type Drawable = (typeof rows)[number]
@@ -234,12 +234,13 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
   }
   const isStrong = (r: Drawable) => r.level === 0 && r.kind === 'write' && !r.isDir
   const landAt = (heat.focus?.at ?? now) + LAND_MS
+  const isPlain = (r: Drawable) => !r.p.isLink && !r.p.parts.some(x => x.hit)
   const focused = rows.find(r => r.k === litRow)
   const echoes = focused && heat.isBusy ? rows
     .filter(r => r.kind === 'write' && r.level <= 1 && !r.isDir && !r.isGone && r !== focused && Math.abs(r.k - focused.k) <= LIGHT_REACH)
     .sort((a, b) => Math.abs(a.k - focused.k) - Math.abs(b.k - focused.k)) : []
   const sealed = !focused && settings.shimmerOn && now - heat.commitAt < WAVE_MS ? rows.filter(r => r.kind === 'commit' && r.level < 2 && !r.isDir) : []
-  const lit = [...(focused ? [focused] : []), ...echoes, ...sealed.filter(r => r.k - (sealed[0]?.k ?? 0) <= LIGHT_REACH)].slice(0, LIGHTS)
+  const lit = [...(focused ? [focused] : []), ...echoes, ...sealed.filter(r => r.k - (sealed[0]?.k ?? 0) <= LIGHT_REACH)].filter(isPlain).slice(0, LIGHTS)
   const depths = [...new Set(lit.map(r => r.p.r.depth))].slice(0, LIGHT_DEPTHS)
   const lightOf = (r: Drawable) => ({
     row: r.k,
@@ -309,7 +310,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
             <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">{run.map(nameOf)}</Box>
           </Box>
         ))}
-        {depths.map((depth, i) => litNames(c, `lit:tree:${i}`, nodeWidth(depth), rows.length, lit.filter(r => r.p.r.depth === depth).map(lightOf), !focused))}
+        {depths.map((depth, i) => litNames(c, `lit:tree:${i}`, nodeWidth(depth), rows.length, lit.filter(r => r.p.r.depth === depth).map(lightOf), !focused, e.props.bodyColumns * PX_PER_COL - tail.width))}
       </Box>
       <Box key="tail" position="relative" flexShrink={0}><Svg key="tail-svg" source={tail.source} alt={says ? `lines changed: ${says}${changed.length > 12 ? ` and ${changed.length - 12} more` : ''}` : 'details'} width={tail.width} height={rows.length * ROW_PX} /></Box>
       {hits(rows.map(r => r.p.n.id))}

@@ -76,6 +76,13 @@ test('a very long name still gets its whole pass and its rest inside one beat', 
   expect(runsOf(name, 1_900).length).toBeGreaterThan(1)
 })
 
+test('a name cut short by the pane times its pass by the letters that show', () => {
+  const name = 'money-formatting-with-a-really-long-name.test.ts'
+  const crossed = (room: number) => Array.from({ length: 48 }, (_, i) => runsOf(name, i * 50, false, room)).filter(runs => (runs[0]?.text.length ?? 99) < 12 || (runs[0]?.alpha ?? 0) > 0).length
+  expect(runsOf(name, 1_750, false, 18)).toEqual([])
+  expect(crossed(18)).toBeGreaterThan(10)
+})
+
 test('letters outside the basic plane are never cut in half', () => {
   for (let ms = 0; ms < BEAT_MS; ms += 50) for (const r of runsOf('🔥fuse-🌲.ts', ms)) expect(!/^[\udc00-\udfff]|[\ud800-\udbff]$/.test(r.text)).toBe(true)
 })
@@ -159,6 +166,31 @@ test('desktop: a commit sends one pass in its own colour over the committed name
   await ui.unmount()
 })
 
+test('desktop: two tools finishing together leave no word held, and one that outlives its turn does not bring the word back', { timeoutMs: 20_000 }, async ($, on) => {
+  douse()
+  const clock = world(on, WORLD(), [] as Ran)
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_$, e) => ({ text: e.answer }))
+  const ui = await mountPane($, clock, root, 'desktop')
+  await $.turn.start({ turnId: 't1', text: '' })
+  await clock.settle()
+  await Promise.all(['a.ts', 'b.ts'].map(f => $.tool.call({ tool: 'Read', file_path: `${root}/${f}` })))
+  await clock.settle()
+  await edit($, 'c.ts')
+  await clock.advance(400)
+  await clock.settle()
+  expect(verbOf(await ui.drawn())?.isHeld).toBe(false)
+  const late = $.tool.call({ tool: 'Read', file_path: `${root}/c.ts` })
+  await $.turn.complete({ turnId: 't1', answer: '', durationMs: 0, isAborted: true, reason: 'aborted' })
+  await late
+  await edit($, 'a.ts')
+  await clock.advance(400)
+  await clock.settle()
+  expect(litOf(await ui.drawn()).length).toBeGreaterThan(0)
+  expect(verbOf(await ui.drawn())).toBe(undefined)
+  await ui.unmount()
+})
+
 test('desktop: with the glow off no name is lit and no verb is shown', { timeoutMs: 20_000, options: { shimmer: 'off' } }, async ($, on) => {
   douse()
   const clock = world(on, WORLD(), [] as Ran)
@@ -173,7 +205,7 @@ test('desktop: with the glow off no name is lit and no verb is shown', { timeout
 })
 
 const NAMES = ['CartDrawer.tsx', 'Bundle.tsx', 'money.ts', 'theme.ts']
-const PROPS = (at: number): LitProps => ({ rows: NAMES.map((text, row) => ({ row, text, at, power: 1, isStrong: true })), count: 4, peak: '#ffffff', glow: '#9b7bff', isOnce: false })
+const PROPS = (at: number): LitProps => ({ rows: NAMES.map((text, row) => ({ row, text, at, power: 1, isStrong: true })), count: 4, peak: '#ffffff', glow: '#9b7bff', isOnce: false, room: 40 })
 const WORD = (at: number): VerbProps => ({ word: 'Writing', at, seen: at, isHeld: true, ink: '#777777', peak: '#ffffff', glow: '#9b7bff' })
 
 test('one trail, three depths and the verb together stay at half the page limit of 400 messages a second', () => {
@@ -193,6 +225,12 @@ test('under reduced motion or in a window without focus the light is gone and it
     expect(lit.timers()).toBe(0)
     lit.draw(PROPS(at), { isMotionReduced: false, isWindowFocused: true })
     expect(lit.timers()).toBe(1)
+    const moving = mounted(Verb, WORD(at))
+    expect(moving.timers()).toBe(1)
+    moving.draw(WORD(at), flags)
+    expect(moving.timers()).toBe(0)
+    moving.draw(WORD(at), { isMotionReduced: false, isWindowFocused: true })
+    expect(moving.timers()).toBe(1)
     const verb = mounted(Verb, WORD(at), flags)
     expect(verb.tree).toContain('Writing…')
     expect(verb.tree).not.toContain('#ffffff')

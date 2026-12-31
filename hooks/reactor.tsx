@@ -2,7 +2,7 @@ import type { Look } from './look'
 import type { Layout } from './layout'
 import type { Toolbar } from './toolbar'
 import { chargeAt, COLD, comboNow, focusAt, heat, latestWrite, rolled, warmest } from './heat'
-import { blankSvg, comboSvg, countSvg, emberInk, haloInk, heatInk, litInk, litTicks, reactorSvg, RING_PX, tailSvg, tallySvg, trailSvg, washSvg } from './glow'
+import { blankSvg, comboSvg, countSvg, echoInk, emberInk, haloInk, heatInk, litInk, litTicks, reactorSvg, RING_PX, tailSvg, tallySvg, trailSvg, washSvg } from './glow'
 import { settings } from './state'
 import { dirname, inside, relative } from './tree'
 import { ROW_PX } from './svg'
@@ -82,7 +82,7 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
     const { level, kind } = warmest(x.id, false, now)
     const [added, removed] = t.diff[x.id] ?? [0, 0]
     const folder = relative(t.root, dirname(x.id))
-    return { id: x.id, level, kind, added, removed, name: x.id.slice(x.id.lastIndexOf('/') + 1), folder: folder === '.' ? '' : folder, ink: x.id === lit?.id ? litInk(g) : level < COLD ? heatInk(g, level, kind) : emberInk(g) }
+    return { id: x.id, level, kind, added, removed, name: x.id.slice(x.id.lastIndexOf('/') + 1), folder: folder === '.' ? '' : folder, ink: x.id === lit?.id ? litInk(g) : lit && heat.isBusy && kind === 'write' && level <= 1 ? echoInk(g, level) : level < COLD ? heatInk(g, level, kind) : emberInk(g) }
   })
   const litIndex = rows.findIndex(r => r.id === lit?.id)
   const isWave = settings.shimmerOn && !lit && now - heat.commitAt < WAVE_MS
@@ -128,7 +128,7 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
           </Box>
         ))}
         {empty ? <Box flexGrow={empty} /> : null}
-        {litNames(c, 'lit:trail', dot + NAME_GAP_PX - 1, room, lights, !lit, 1)}
+        {litNames(c, 'lit:trail', dot + NAME_GAP_PX - 1, room, lights, !lit, e.props.bodyColumns * PX_PER_CHAR - (t.top ? tail.width : 0), 1)}
       </Box>
       {t.top ? <Box position="relative" flexShrink={0}><Svg key="trail-tail" source={tail.source} alt={rows.map(r => `${r.name} +${r.added} −${r.removed}`).join(', ')} width={tail.width} height={rows.length * ROW_PX} /></Box> : null}
       <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="column">
