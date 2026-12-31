@@ -204,3 +204,15 @@ test('desktop: a click on a fixed row whose file is gone drops the row and leave
   expect(ran.some(a => a[0] === 'toast' && (a[1] ?? '').endsWith('src/lost.ts is gone'))).toBe(true)
   await ui.unmount()
 })
+
+test('desktop: a pane narrower than a drawing crops it at the edge and never shrinks it off its rows', { timeoutMs: 20_000 }, async ($, on) => {
+  douse()
+  const clock = world(on, WORLD(), [])
+  const ui = await mountPane($, clock, root, 'desktop')
+  await $.tool.call({ tool: 'Edit', file_path: file, old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  const wide = drawings(await ui.drawn()).filter(d => d.source.includes('viewBox') && Number(/width="(\d+)"/.exec(d.source)?.[1]) > 100)
+  expect(wide.length).toBeGreaterThan(3)
+  for (const d of wide) expect(d.source).toContain('preserveAspectRatio="xMinYMin slice"')
+  await ui.unmount()
+})
