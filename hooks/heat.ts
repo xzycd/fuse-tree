@@ -17,6 +17,8 @@ const COOLS: Record<Kind, readonly number[]> = {
 }
 const CHARGE = [3, 2, 1, 0.4, 0]
 const FULL = 12
+const DWELL_MS = 1_200
+export const TRAIL = 3
 
 export const heat = {
   touches: new Map<string, Touch>(),
@@ -26,6 +28,8 @@ export const heat = {
   commitAt: 0,
   timer: null as Timer | null,
   roll: { root: '', from: 0, to: 0, at: 0 },
+  trail: [] as { id: string; at: number }[],
+  focus: null as { id: string; at: number; since: number } | null,
 }
 
 function levelOf(t: Touch, now: number): number {
@@ -60,7 +64,28 @@ export function latestWrite(root: string, now: number): { id: string; at: number
   return last
 }
 
-export function ignite(tones: Record<string, string>, now: number): void {
+export function focusAt(root: string, now: number): { id: string; at: number } | null {
+  const last = latestWrite(root, now)
+  const held = heat.focus
+  if (!last) return (heat.focus = null)
+  if (held && held.id !== last.id && inside(root, held.id) && now - held.since < DWELL_MS) return held
+  const next = heat.touches.get(last.id)
+  heat.focus = { id: last.id, at: next?.at ?? last.at, since: held?.id === last.id ? held.since : now }
+  return heat.focus
+}
+
+function noteTrail(id: string, at: number): void {
+  const known = heat.trail.find(t => t.id === id)
+  if (known) known.at = at
+  else if (heat.trail.length < TRAIL) heat.trail.push({ id, at })
+  else heat.trail[heat.trail.reduce((old, t, i) => (t.at < (heat.trail[old]?.at ?? 0) ? i : old), 0)] = { id, at }
+}
+
+export function dropTrail(id: string): void {
+  heat.trail = heat.trail.filter(t => t.id !== id)
+}
+
+export function ignite(tones: Record<string, string>, now: number, edits = 1): void {
   let wrote = false
   if (tones[BRANCH_ROW] === 'green') {
     heat.commitAt = now
@@ -70,12 +95,19 @@ export function ignite(tones: Record<string, string>, now: number): void {
     if (id === BRANCH_ROW) continue
     const next: Touch = { at: now, kind: tone === 'green' ? 'commit' : tone === 'orange' ? 'write' : 'read' }
     wrote ||= next.kind === 'write'
+    if (next.kind === 'write') noteTrail(id, now)
     if (next.kind !== 'read' || levelOf(next, now) < levelAt(id, now)) heat.touches.set(id, next)
   }
   if (!wrote) return
-  heat.combo = comboNow(now) + 1
+  heat.combo = comboNow(now) + edits
   heat.best = Math.max(heat.best, heat.combo)
   heat.comboAt = now
+}
+
+function latestId(): string {
+  let last = { id: '', at: -1 }
+  for (const [id, t] of heat.touches) if (t.kind === 'write' && t.at >= last.at) last = { id, at: t.at }
+  return last.id
 }
 
 function nextStep(now: number): number {
@@ -85,6 +117,7 @@ function nextStep(now: number): number {
     if (step === undefined) heat.touches.delete(id)
     else next = Math.min(next, t.at + step)
   }
+  if (heat.focus && heat.focus.since + DWELL_MS > now && latestId() !== heat.focus.id) next = Math.min(next, heat.focus.since + DWELL_MS)
   return comboNow(now) ? Math.min(next, heat.comboAt + COMBO_MS) : next
 }
 
@@ -114,6 +147,8 @@ export function douse(): void {
   heat.best = 0
   heat.comboAt = 0
   heat.commitAt = 0
+  heat.trail = []
+  heat.focus = null
   heat.timer?.cancel()
   heat.timer = null
 }

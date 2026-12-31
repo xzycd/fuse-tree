@@ -1,5 +1,5 @@
 import type { Hook } from 'claude-code'
-import { has, focusPane, osName } from './util'
+import { exists, has, focusPane, osName, shortPath } from './util'
 import { PANE, ROOT_PRESS, OUTSIDE } from './consts'
 import { pressHeader, selectRoot, press, navigate } from './nav'
 import { ui, settings, previewing, zjump, gotoMode, grep, flashing } from './state'
@@ -12,8 +12,9 @@ import { copyPath, pickOnly, markRange, pickRow } from './select'
 import { jumpTo } from './jump'
 import { grepId, openHit } from './grep'
 import { ghostsOf } from './order'
-import { claimMarks } from './activity'
+import { claimMarks, reveal } from './activity'
 import { redraw } from './redraw'
+import { dropTrail } from './heat'
 
 function headerMessage(data: unknown): { over: unknown; press: unknown } {
   return { over: has(data, 'over') ? data.over : undefined, press: has(data, 'press') ? data.press : undefined }
@@ -60,6 +61,15 @@ export const onMessage: Hook<'ui.message'> = async ($, e, next) => {
   }
   if (e.requestId !== PANE || (e.element !== 'rows' && e.element !== 'treemap' && !e.element.startsWith('hit:')) || !e.data || typeof e.data !== 'object') return next(e)
   const data = rowsMessage(e.data)
+  if (e.element === 'hit:trail' && typeof data.press === 'string') {
+    if (await exists($, data.press)) await reveal($, [data.press])
+    else {
+      dropTrail(data.press)
+      void $.ui.toast(`${shortPath(data.press)} is gone`)
+      redraw($)
+    }
+    return {}
+  }
   void sync($)
   const t = await get($)
   if (typeof data.copy === 'string') {

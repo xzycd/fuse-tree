@@ -14,6 +14,7 @@ export function readOptions(options: FuseOptions): void {
   settings.showReads = activity.includes('reads')
   settings.showWrites = activity.includes('writes')
   settings.followClaude = options?.follow !== 'off'
+  settings.isCalm = options?.follow !== 'on'
   settings.followWork = options?.work !== 'off'
   settings.dateSetting = dateFormat(options?.dates)
   settings.clock = clockSetting(options?.clock)

@@ -1,12 +1,12 @@
 {
   "name": "fuse-tree",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A glowing file tree: a fuse burns down the branches to the file Claude is editing, and a reactor charges as it chains edits",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Audangas"
   },
-  "repository": "https://github.com/xzycd/mods",
+  "repository": "https://github.com/xzycd/fuse-tree",
   "keywords": [
     "file-tree",
     "git",
@@ -86,9 +86,10 @@
     "follow": {
       "type": "string",
       "title": "Follow Claude",
-      "description": "on: the tree scrolls to what Claude reads, writes or commits. off: the view stays where you put it and only your own scrolling moves it; highlights still show.",
-      "default": "on",
+      "description": "calm: in the desktop app the tree stays exactly where you put it; a closed folder glows when Claude works inside it, and the last three files Claude changed keep fixed places at the top. In the terminal it scrolls like on. on: the tree opens folders and scrolls to what Claude reads, writes or commits. off: the view never scrolls by itself; highlights still show.",
+      "default": "calm",
       "options": [
+        "calm",
         "on",
         "off"
       ]

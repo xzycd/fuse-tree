@@ -237,21 +237,10 @@ export function rowSvg(depth: number, chevron: 'open' | 'closed' | null, icon: I
 
 export const GUT_PX = 14
 
-export function nodeSvg(depth: number, chevron: 'open' | 'closed' | null, icon: IconName, color: string, chevronColor: string, isDim: boolean): string {
-  const x = GUT_PX + depth * STEP_PX
-  const node = `<circle cx="${x + STEP_PX / 2}" cy="${ROW_PX / 2}" r="7" fill="${DESK.ink}" stroke="none"/>`
-  const chev = chevron ? node + glyph(chevron === 'open' ? 'chevron-down' : 'chevron-right', chevronColor, x + (STEP_PX - CHEVRON_PX) / 2, (ROW_PX - CHEVRON_PX) / 2, CHEVRON_PX, 3.2) : ''
-  return frame(nodeWidth(depth), ROW_PX, `${chev}<g${isDim ? ' opacity=".6"' : ''}>${glyph(icon, color, x + STEP_PX + 1, (ROW_PX - 14) / 2, 14, 2)}</g>`)
-}
-
 export const nodeWidth = (depth: number) => GUT_PX + (depth + 2) * STEP_PX + GAP_PX
 
 export function lineSvg(color: string, h: number): string {
   return `<svg xmlns="${NS}" width="4000" height="${h}"><rect width="4000" height="${h}" fill="${color}"/></svg>`
-}
-
-export function barSvg(color: string): string {
-  return `<svg xmlns="${NS}" width="2" height="${ROW_PX}"><rect width="2" height="${ROW_PX}" fill="${color}"/></svg>`
 }
 
 const SELECTION_MIN = 1.3
