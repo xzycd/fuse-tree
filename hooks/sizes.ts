@@ -291,6 +291,14 @@ export async function settleSizes($: EngineInterface, changed: string[]): Promis
   await staleSizes($, changed)
 }
 
+export async function writtenNow($: EngineInterface, paths: string[]): Promise<void> {
+  const now = await $.clock.now()
+  const dated = [...metrics.dirTimes.keys()].filter(d => paths.some(p => p !== d && inside(d, p)))
+  const settled = staleSizes($, paths)
+  for (const d of dated) metrics.dirTimes.set(d, [0, now])
+  await settled
+}
+
 export async function staleSizes($: EngineInterface, paths?: string[]): Promise<void> {
   if (paths && !paths.length) return
   if (!paths) {

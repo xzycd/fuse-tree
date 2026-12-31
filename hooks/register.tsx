@@ -4,7 +4,7 @@ import { CLEAN } from './peek'
 import { gitActions, readOnly, readTargets, resolve } from './git'
 import { jumpKey, jumpClose } from './jump'
 import { gotoClose, gotoKey } from './goto'
-import { shellPaths, shellWrites, noteWork, considerWork } from './work'
+import { shellPaths, shellWrites, noteFiles, noteWork, considerWork } from './work'
 import { narrowEmoji, finePointerOk, cellPixels, ghosttyColors, fontState, NERD_PROBE } from './term'
 import { fileRefs, refHref, refsIn, openRef } from './refs'
 import { allGuards, GUARD_TOOLS, guardIn, loadGuards, noteOutside, guardFor } from './guard'
@@ -30,9 +30,11 @@ import { redraw } from './redraw'
 
 const PANE = 'fuse-tree'
 const TREE = { plugin: 'fuse-tree', key: 'tree' } as const
-const GIT_POLL_MS = 2000
+const GIT_POLL_MS = 2_000
+const IDLE_POLLS = 5
 
 let gitPoll: Timer | null = null
+let polls = 0
 
 export const register: Register = (on, options: FuseOptions) => {
   readOptions(options)
@@ -80,7 +82,11 @@ export const register: Register = (on, options: FuseOptions) => {
       syncAgeTick($)
       gitPoll?.cancel()
       vcs.gitStamp = null
-      gitPoll = $.clock.every(GIT_POLL_MS, () => void followCwd($).then(moved => (moved ? undefined : gitChanged($))).then(() => watchTree($)))
+      gitPoll = $.clock.every(GIT_POLL_MS, () => {
+        polls += 1
+        const isDue = working.mainBusy || polls % IDLE_POLLS === 0
+        void followCwd($).then(moved => (moved || !isDue ? undefined : gitChanged($))).then(() => watchTree($))
+      })
       await shown
     })()
     return next(e)
@@ -161,7 +167,7 @@ export const register: Register = (on, options: FuseOptions) => {
             ? e.notebook_path
             : ''
       if (file) void touched($, [file], 'orange', settings.showWrites)
-      if (file) void noteWork($, [file], true, Boolean(e.agentId))
+      if (file) void noteFiles($, [file], true, Boolean(e.agentId))
       if (file) void noteOutside($, file)
     }
     return result
@@ -190,7 +196,7 @@ export const register: Register = (on, options: FuseOptions) => {
   on('tool.call', { tool: 'Read' }, async ($, e, next) => {
     const result = await next(e)
     if (result.deny || result.isError || e.tool !== 'Read') return result
-    void noteWork($, [posix(e.file_path)], false)
+    void noteFiles($, [e.file_path], false)
     if (!settings.showReads) return result
     void touched($, [posix(e.file_path)], 'purple', true)
     return result
@@ -203,7 +209,7 @@ export const register: Register = (on, options: FuseOptions) => {
       const names = strings(has(result.result, 'filenames') ? result.result.filenames : undefined)
       if (names.length === 0) return result
       const cwd = await cwdOf($)
-      void noteWork($, names.slice(0, 40).map(f => resolve(cwd, posix(f), machine.home)), false)
+      void noteFiles($, names.slice(0, 40).map(f => resolve(cwd, posix(f), machine.home)), false)
       if (!settings.showReads) return result
       void touched($, names.map(f => resolve(cwd, posix(f), machine.home)), 'purple', true)
       return result

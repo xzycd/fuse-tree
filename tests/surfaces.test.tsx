@@ -761,11 +761,11 @@ test('watches only git metadata, copies paths and clears search', { timeoutMs: 2
   await ui.press({ key: 'clear' })
   await clock.settle()
   expect(await ui.find({ key: 'clear' })).toBeUndefined()
-  await clock.advance(2100)
+  await clock.advance(10_100)
   await clock.settle()
   const before = ran.filter(a => a.includes('status')).length
   mtimes[`${root}/.git/index`] = 1_800_000_009_000
-  await clock.advance(2100)
+  await clock.advance(20_100)
   await clock.settle()
   expect(ran.filter(a => a.includes('status')).length).toBeGreaterThan(before)
   await ui.unmount()

@@ -6,7 +6,7 @@ import { get, patch } from './store'
 import { BRANCH_ROW } from './consts'
 import { ancestorsOf, join, inside, underAny, dirname, posix, isAbsolute } from './tree'
 import { removeTemp, exists } from './util'
-import { settleSizes, staleSizes } from './sizes'
+import { settleSizes, staleSizes, writtenNow } from './sizes'
 import { changedInRepo, changedSince, deletedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
 import { followCwd } from './root'
 import { anchorAt } from './select'
@@ -207,7 +207,7 @@ export async function touched($: EngineInterface, paths: string[], tone: string,
   if (within.length === 0) return
   if (tone !== 'purple') {
     tree.searchIndex = null
-    await staleSizes($, within)
+    await writtenNow($, within)
     await revealPaths($, within.map(dirname))
     await loadDirs($, [...new Set(within.map(dirname))].filter(d => inside(t.root, d)))
     await refreshGit($)
