@@ -13,7 +13,7 @@ import { scrollShortcuts } from './keys'
 import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump, gotoMode } from './state'
 import { removeTemp, osName, exists, shortPath, cwdOf, has, strings } from './util'
 import { get, patch, setActivities, activities } from './store'
-import type { FiletreeOptions } from '../types/options'
+import type { FuseOptions } from '../types/options'
 import { readConfig, isButtonKey, syncAgeTick } from './buttons'
 import { watchTree, sinceNow } from './listing'
 import { type Job, gitChanged, headOf, type Pending, startGit, finishGit, failAll, bashOutputOf, outcomes, proven, sync, settleBackground } from './gitstate'
@@ -25,14 +25,15 @@ import { scrollSplit, scrollPreview } from './preview'
 import { readOptions } from './options'
 import { onMessage } from './messages'
 import { renderPane } from './pane'
+import { douse } from './heat'
 
-const PANE = 'filetree'
-const TREE = { plugin: 'filetree', key: 'tree' } as const
+const PANE = 'fuse-tree'
+const TREE = { plugin: 'fuse-tree', key: 'tree' } as const
 const GIT_POLL_MS = 2000
 
 let gitPoll: Timer | null = null
 
-export const register: Register = (on, options: FiletreeOptions) => {
+export const register: Register = (on, options: FuseOptions) => {
   readOptions(options)
   on('session.start', async ($, e, next) => {
     settings.noDock = options?.start === 'off'
@@ -42,8 +43,8 @@ export const register: Register = (on, options: FiletreeOptions) => {
     guarding.guardsLoaded = null
     void loadGuards($)
     tree.cached ??= { ...emptyTree(''), ...(await $.state.get(TREE)).value }
-    await $.command.register({ name: 'filetree', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd unless Pinned root is set, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
-    if (settings.palette.unknown.length) void $.ui.toast(`filetree palette: ignored ${settings.palette.unknown.join(' ')}; use key=#hex with fg, bg, accent, muted, urgent, selection, hover, jump, added, modified, renamed, add or del`)
+    await $.command.register({ name: 'fuse', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd unless Pinned root is set, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
+    if (settings.palette.unknown.length) void $.ui.toast(`fuse-tree palette: ignored ${settings.palette.unknown.join(' ')}; use key=#hex with fg, bg, accent, muted, urgent, selection, hover, jump, added, modified, renamed, add or del`)
     const windows = (await osName($)) === 'win32'
     useDrives(windows)
     machine.inTmux = !windows && Boolean(await $.env.get('TMUX'))
@@ -90,7 +91,7 @@ export const register: Register = (on, options: FiletreeOptions) => {
     return result
   })
 
-  on('command.run', { command: 'filetree' }, async ($, e) => {
+  on('command.run', { command: 'fuse' }, async ($, e) => {
     const given = (e.args ?? '').trim()
     if (given === 'keys') return { text: await bindKeys($, machine.home) }
     const mine = given ? undefined : (await $.ui.panes().catch(() => [])).find(p => p.id === PANE)
@@ -102,8 +103,8 @@ export const register: Register = (on, options: FiletreeOptions) => {
       return { text: 'File tree closed.' }
     }
     const terminal = await $.session.surfaces().then(s => s.includes('terminal'), () => true)
-    if (terminal && !e.presentation.isFullscreen) return { text: 'filetree shows in the sidebar, which needs the fullscreen layout. Run /tui fullscreen, then /filetree.' }
-    if (terminal && e.presentation.columns < 110) return { text: 'filetree shows in the sidebar, which needs a terminal at least 110 columns wide. Widen it, then run /filetree.' }
+    if (terminal && !e.presentation.isFullscreen) return { text: 'fuse-tree shows in the sidebar, which needs the fullscreen layout. Run /tui fullscreen, then /fuse.' }
+    if (terminal && e.presentation.columns < 110) return { text: 'fuse-tree shows in the sidebar, which needs a terminal at least 110 columns wide. Widen it, then run /fuse.' }
     settings.noDock = false
     const arg = given === 'open' ? '' : given
     const root = await openTree($, arg, settings.focusOnOpen || given !== '' || mine?.isPlaced === true)
@@ -226,6 +227,7 @@ export const register: Register = (on, options: FiletreeOptions) => {
   on('session.end', async ($, e, next) => {
     tree.cached = null
     tree.session += 1
+    douse()
     guarding.guards = {}
     guarding.guardsLoaded = null
     tree.watcher?.stop()
@@ -335,10 +337,10 @@ export const register: Register = (on, options: FiletreeOptions) => {
     const t = await get($)
     if (!t.root) return drawn
     const refs = await refsIn($, e.props.text, t.root, await cwdOf($))
-    if (!refs.length) return drawn
+    if (!refs.length || (await $.command.list().catch(() => [])).some(c => c.name === 'filetree')) return drawn
     const { Box, Markdown } = $.ui.resolve(e)
     const links = refs.map(r => ({ href: refHref(r), label: `${relative(t.root, r.path)}:${r.line}${r.end > r.line ? `-${r.end}` : ''}` }))
-    const line = <Markdown key="filetree-refs" dimColor text={`in the file tree: ${links.map(l => `[${l.label.replace(/[[\]]/g, '\\$&')}](${l.href})`).join('  ')}`} pressableLinks={links.map(l => l.href)} onLinkPress={(link, p) => void openRef($, link.href, p.surface)} />
+    const line = <Markdown key="fuse-tree-refs" dimColor text={`in the file tree: ${links.map(l => `[${l.label.replace(/[[\]]/g, '\\$&')}](${l.href})`).join('  ')}`} pressableLinks={links.map(l => l.href)} onLinkPress={(link, p) => void openRef($, link.href, p.surface)} />
     return (
       <Box flexDirection="column">
         {drawn}

@@ -14,6 +14,7 @@ import { SEARCH_REVEAL_LIMIT } from './search'
 import { staleGrep } from './grep'
 import { rowsOf } from './order'
 import { markStale } from './scans'
+import { coolDown, ignite } from './heat'
 
 const FLASH_MS = 2700
 const NO_REPO_DEPTH = 4
@@ -43,6 +44,8 @@ async function flash($: EngineInterface, tones: Record<string, string>, session:
   const unique = Object.keys(tones)
   if (unique.length === 0) return
   await noteTouched($, unique, session)
+  ignite(tones, await $.clock.now())
+  void coolDown($)
   const mine = ++flashing.generation
   const root = (await get($)).root
   flashing.blink?.cancel()

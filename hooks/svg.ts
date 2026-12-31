@@ -3,8 +3,6 @@ import type { FileNode } from '../types'
 
 import { isMemory } from './icons'
 import { type Rgb, isPale, ratio, rgbOf } from './pixmap'
-import { DESK_TINTS } from './tints'
-import { MATERIAL_EXTS, MATERIAL_ICONS, MATERIAL_LIGHT_EXTS, MATERIAL_LIGHT_NAMES, MATERIAL_NAMES } from './material'
 
 const NS = 'http://www.w3.org/2000/svg'
 
@@ -72,15 +70,9 @@ export const ICONS = {
   brain: 'M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18ZM12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18ZM15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4M17.599 6.5a3 3 0 0 0 .399-1.375M6.003 5.125A3 3 0 0 0 6.401 6.5M3.477 10.896a4 4 0 0 1 .585-.396M19.938 10.5a4 4 0 0 1 .585.396M6 18a4 4 0 0 1-1.967-.516M19.967 17.484A4 4 0 0 1 18 18',
   warning: 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01',
   tag: 'M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4zM7.5 6.5a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
-  clawd: 'M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z',
 } as const
 
 export type IconName = keyof typeof ICONS
-export type Material = { readonly dark: string; readonly light: string; readonly dim?: boolean }
-export type Icon = IconName | Material
-
-const FILLED: ReadonlySet<IconName> = new Set(['folder'])
-const SOLID: ReadonlySet<IconName> = new Set(['clawd'])
 
 const NAMES: Record<string, IconName> = {
   'agents.md': 'file-text',
@@ -134,28 +126,13 @@ const EXT_GROUPS: [IconName, string][] = [
 
 const EXTS: Record<string, IconName> = Object.fromEntries(EXT_GROUPS.flatMap(([icon, list]) => list.split(' ').map(ext => [ext, icon])))
 
-function suffixes(lower: string): string[] {
-  const out: string[] = []
-  for (let i = lower.indexOf('.'); i >= 0; i = lower.indexOf('.', i + 1)) out.push(lower.slice(i + 1))
-  return out
-}
-
 export const own = <T,>(m: Record<string, T>, k: string): T | undefined => (Object.hasOwn(m, k) ? m[k] : undefined)
 
-function material(lower: string, inDir: string, names: Record<string, string>, exts: Record<string, string>): string | undefined {
-  const name = (k: string) => own(names, k) ?? own(MATERIAL_NAMES, k)
-  return name(`${inDir}/${lower}`) ?? name(lower) ?? suffixes(lower).map(s => own(exts, s) ?? own(MATERIAL_EXTS, s)).find(Boolean)
-}
-
-export function nodeIcon(n: FileNode, isRepo: boolean): Icon {
+export function nodeIcon(n: FileNode, isRepo: boolean): IconName {
   if (n.kind === 'dir') return isRepo ? 'folder-git' : n.hidden ? 'folder-line' : 'folder'
   if (n.kind === 'link') return 'file-link'
   if (isMemory(n)) return 'brain'
   const lower = n.name.toLowerCase()
-  const parent = n.parent ?? ''
-  const inDir = parent.slice(Math.max(parent.lastIndexOf('/'), parent.lastIndexOf('\\')) + 1).toLowerCase()
-  const dark = material(lower, inDir, {}, {})
-  if (dark) return { dark, light: material(lower, inDir, MATERIAL_LIGHT_NAMES, MATERIAL_LIGHT_EXTS) ?? dark }
   const named = own(NAMES, lower)
   if (named) return named
   const dot = lower.lastIndexOf('.')
@@ -179,19 +156,26 @@ const GIT_ICONS: Record<string, IconName> = {
 export const activityIcon = (plain: string): IconName => GIT_ICONS[plain] ?? 'git-commit'
 
 export const DESK = {
-  accent: '#3b82f6',
-  jump: '#9a64f7',
-  jumpOn: '#9a64f70f',
-  jumpSel: '#9a64f71f',
-  muted: '#85858c',
+  accent: '#ff2e2e',
+  bright: '#ff6a5c',
+  text: '#f2f2f2',
+  soft: '#cdcdcf',
+  muted: '#77777d',
+  ink: '#000000',
+  jump: '#ff6a5c',
+  jumpOn: '#ff6a5c0f',
+  jumpSel: '#ff6a5c1f',
   guide: '#808080',
-  urgent: '#e5484d',
-  ...DESK_TINTS,
+  urgent: '#ff2e2e',
+  selection: '#8080804d',
+  hover: '#8080801f',
+  field: '#80808026',
+  cursor: '#ff2e2e1f',
   edge: '#80808040',
-  toolOn: '#3b82f633',
+  toolOn: '#ff2e2e33',
   addBg: '#3fb9502e',
   delBg: '#ef53502e',
-} as const
+}
 
 const ANSI: Record<number, string> = {
   1: '#ef5350',
@@ -203,23 +187,7 @@ const ANSI: Record<number, string> = {
   8: '#85858c',
 }
 
-export const DESK_GIT: Record<string, string> = {
-  A: '#339641',
-  '?': '#d0604e',
-  R: '#4583dd',
-  C: '#4583dd',
-  M: '#ab7a18',
-  T: '#ab7a18',
-}
-
-export const DESK_GIT_TEXT: Record<string, string> = {
-  A: 'success',
-  '?': 'claude',
-  R: 'suggestion',
-  C: 'suggestion',
-  M: '#a67c00',
-  T: '#a67c00',
-}
+export const DESK_GIT: Record<string, string> = {}
 
 export function lighten(color: string, by = 0.3): string {
   if (!/^#[0-9a-f]{6}$/i.test(color)) return color
@@ -236,27 +204,12 @@ export function ink(color: string | undefined, fallback: string = DESK.muted): s
 
 const glyph = (name: IconName, color: string, x: number, y: number, size: number, stroke?: number): string => {
   const k = size / 24
-  const paint = SOLID.has(name) ? `fill="${color}" fill-rule="evenodd" stroke="none"` : FILLED.has(name) ? `fill="${color}" stroke="${color}"` : `fill="none" stroke="${color}"`
   const width = stroke ? ` stroke-width="${stroke}"` : ''
-  return `<path transform="translate(${x} ${y}) scale(${+k.toFixed(4)})" ${paint}${width} d="${ICONS[name]}"/>`
+  return `<path transform="translate(${x} ${y}) scale(${+k.toFixed(4)})" fill="none" stroke="${color}"${width} d="${ICONS[name]}"/>`
 }
 
 const frame = (w: number, h: number, body: string): string =>
   `<svg xmlns="${NS}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
-
-const vars = (colors: string) => (colors ? colors.split(' ').map((c, i) => `--c${i}:${c}`).join(';') : '')
-
-function materialGlyph(m: Material, x: number, y: number, size: number): string {
-  const [dark, , darkOnLight = ''] = own(MATERIAL_ICONS, m.dark) ?? []
-  const [light, , lightOnLight = ''] = own(MATERIAL_ICONS, m.light) ?? []
-  if (!dark || !light) return ''
-  const place = (svg: string, cls: string) => svg.replace('<svg', `<svg class="${cls}" x="${x}" y="${y}" width="${size}" height="${size}"${m.dim ? ' opacity="0.55"' : ''}`)
-  const LIGHT = '@media (prefers-color-scheme: light)'
-  if (m.dark === m.light) return `<style>${LIGHT}{.d{${vars(darkOnLight)}}}</style>${place(dark, 'd')}`
-  return `<style>.l{display:none}${LIGHT}{.d{display:none}.l{display:inline;${vars(lightOnLight)}}}</style>${place(dark, 'd')}${place(light, 'l')}`
-}
-
-const picture = (icon: Icon, color: string, x: number, y: number, size: number) => (typeof icon === 'string' ? glyph(icon, color, x, y, size) : materialGlyph(icon, x, y, size))
 
 export function iconSvg(name: IconName, color: string, size = 16): string {
   return frame(size, size, glyph(name, color, 0, 0, size))
@@ -273,14 +226,25 @@ export const GAP_PX = 6
 export const CHEVRON_PX = 9
 export const STEP_PX = 16
 
-export function rowSvg(depth: number, chevron: 'open' | 'closed' | null, icon: Icon | null, color: string, chevronColor: string = DESK.muted, gap: number = GAP_PX): string {
+export function rowSvg(depth: number, chevron: 'open' | 'closed' | null, icon: IconName | null, color: string, chevronColor: string = DESK.muted, gap: number = GAP_PX): string {
   const w = depth * STEP_PX + STEP_PX * 2 + gap
   const guides = Array.from({ length: depth }, (_, i) => `<rect x="${i * STEP_PX + 7.5}" y="0" width="1" height="${ROW_PX}" fill="${DESK.guide}" fill-opacity="0.35" stroke="none"/>`).join('')
   const x = depth * STEP_PX
   const chev = chevron ? glyph(chevron === 'open' ? 'chevron-down' : 'chevron-right', chevronColor, x + (STEP_PX - CHEVRON_PX) / 2, (ROW_PX - CHEVRON_PX) / 2, CHEVRON_PX, 3.2) : ''
-  const pic = icon ? picture(icon, color, x + STEP_PX, (ROW_PX - 16) / 2, 16) : ''
+  const pic = icon ? glyph(icon, color, x + STEP_PX, (ROW_PX - 16) / 2, 16) : ''
   return frame(w, ROW_PX, guides + chev + pic)
 }
+
+export const GUT_PX = 14
+
+export function nodeSvg(depth: number, chevron: 'open' | 'closed' | null, icon: IconName, color: string, chevronColor: string, isDim: boolean): string {
+  const x = GUT_PX + depth * STEP_PX
+  const node = `<circle cx="${x + STEP_PX / 2}" cy="${ROW_PX / 2}" r="7" fill="${DESK.ink}" stroke="none"/>`
+  const chev = chevron ? node + glyph(chevron === 'open' ? 'chevron-down' : 'chevron-right', chevronColor, x + (STEP_PX - CHEVRON_PX) / 2, (ROW_PX - CHEVRON_PX) / 2, CHEVRON_PX, 3.2) : ''
+  return frame(nodeWidth(depth), ROW_PX, `${chev}<g${isDim ? ' opacity=".6"' : ''}>${glyph(icon, color, x + STEP_PX + 1, (ROW_PX - 14) / 2, 14, 2)}</g>`)
+}
+
+export const nodeWidth = (depth: number) => GUT_PX + (depth + 2) * STEP_PX + GAP_PX
 
 export function lineSvg(color: string, h: number): string {
   return `<svg xmlns="${NS}" width="4000" height="${h}"><rect width="4000" height="${h}" fill="${color}"/></svg>`

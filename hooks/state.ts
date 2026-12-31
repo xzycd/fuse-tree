@@ -19,6 +19,7 @@ type Column = FileTree['column']
 
 type Settings = {
   glyphSetting: string
+  glow: string
   openWithSetting: string
   binariesInDefaultApp: boolean
   editWithSetting: string
@@ -58,6 +59,7 @@ type Settings = {
 
 export const settings: Settings = {
   glyphSetting: 'auto',
+  glow: 'match',
   openWithSetting: '',
   binariesInDefaultApp: false,
   editWithSetting: '',

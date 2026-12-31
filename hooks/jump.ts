@@ -11,7 +11,7 @@ type Candidate = { path: string; score: number }
 
 const HOUR = 3_600_000
 
-const VISITS = { plugin: 'filetree', key: 'visits' } as const
+const VISITS = { plugin: 'fuse-tree', key: 'visits' } as const
 const ZOXIDE_TTL_MS = 10_000
 const JUMP_INDEX_LIMIT = 4000
 const JUMP_RECENT = 10

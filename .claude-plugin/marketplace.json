@@ -1,0 +1,14 @@
+{
+  "name": "fuse-tree",
+  "owner": {
+    "name": "Audangas"
+  },
+  "description": "A file tree for Claude Code that glows where Claude is working",
+  "plugins": [
+    {
+      "name": "fuse-tree",
+      "source": "./",
+      "description": "A file tree beside the chat that glows where Claude is working"
+    }
+  ]
+}

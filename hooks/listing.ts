@@ -203,7 +203,7 @@ export async function sinceNow($: EngineInterface, writes: boolean): Promise<Sin
   const ms = await $.clock.now()
   const os = await osName($)
   if (os !== 'darwin' || !writes) return { ms, mark: '', os }
-  const mark = `${((await $.env.get('TMPDIR')) || '/tmp').replace(/\/+$/, '')}/filetree-${await $.session.id()}-${++markId}.mark`
+  const mark = `${((await $.env.get('TMPDIR')) || '/tmp').replace(/\/+$/, '')}/fuse-${await $.session.id()}-${++markId}.mark`
   try {
     await $.process.run(['touch', mark], { timeoutMs: 3_000 })
     return { ms, mark, os }

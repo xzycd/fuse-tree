@@ -3,7 +3,7 @@ import { isAbsolute, join, posix } from './tree'
 import { has } from './util'
 import type { EngineInterface, Timer } from 'claude-code'
 import type { FileTree } from '../types'
-import type { FiletreeOptions } from '../types/options'
+import type { FuseOptions } from '../types/options'
 import { settings, machine, flashing } from './state'
 import { get, patch } from './store'
 import { armCollapse, autoCollapseOn } from './activity'
@@ -53,7 +53,7 @@ export const BUTTONS: Record<ButtonName, Button> = {
     },
     live: () => ({}),
     next: was => (was === 'on' ? 'off' : 'on'),
-    stays: v => `Activity shimmer stays ${v}`,
+    stays: v => `Glow and motion stay ${v}`,
   },
   hidden: {
     values: ['show', 'hide'],
@@ -79,7 +79,7 @@ export const BUTTONS: Record<ButtonName, Button> = {
   },
   column: {
     values: ['date', 'age', 'size', 'loc', 'files'],
-    fallback: 'date',
+    fallback: 'age',
     read: t => (t.column === 'date' ? (settings.showAge ? 'age' : 'date') : t.column),
     write: v => {
       settings.showAge = v === 'age'
@@ -103,7 +103,7 @@ export const BUTTONS: Record<ButtonName, Button> = {
 }
 
 const NAMES = Object.keys(BUTTONS) as ButtonName[]
-const KEYS = Object.fromEntries(NAMES.map(n => [n, new RegExp(`^filetree(@[^.]+)?\\.${n}$`)])) as Record<ButtonName, RegExp>
+const KEYS = Object.fromEntries(NAMES.map(n => [n, new RegExp(`^fuse-tree(@[^.]+)?\\.${n}$`)])) as Record<ButtonName, RegExp>
 
 export function isButtonKey(key: string): boolean {
   return NAMES.some(n => KEYS[n].test(key))
@@ -113,7 +113,7 @@ function pick(name: ButtonName, raw: unknown): string | undefined {
   return typeof raw === 'string' && BUTTONS[name].values.includes(raw) ? raw : undefined
 }
 
-export function readButtons(options: FiletreeOptions): void {
+export function readButtons(options: FuseOptions): void {
   for (const name of NAMES) BUTTONS[name].write(pick(name, options?.[name]) ?? BUTTONS[name].fallback)
 }
 
