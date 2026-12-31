@@ -41,4 +41,4 @@ With the default `calm` setting folders stay closed, and an edit took 8 ms. Time
 
 ## Credit
 
-The file, git, search and preview code comes from [filetree](https://github.com/data-goblin/claude-code-filetree) 0.15.4 by Kurt Buhler and its contributors, under the MIT licence in `LICENSE`. fuse-tree replaces the desktop drawing and adds the heat, the chain badge, the fuse and the three fixed rows. Both can be on at once.
+The file, git, search and preview code comes from [filetree](https://github.com/data-goblin/claude-code-filetree) 0.15.4 by Kurt Buhler and its contributors, under the MIT licence in `LICENSE`. fuse-tree replaces the desktop drawing and adds the heat, the chain badge, the fuse and the three fixed rows.
