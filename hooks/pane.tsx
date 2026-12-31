@@ -16,12 +16,14 @@ import { footerOf, activityRow, footerBar, hotkeys } from './footer'
 import { branchRow, gitHint } from './branch'
 import { searchBar } from './searchbar'
 import { reactorBar } from './reactor'
+import { watchFrame } from './redraw'
 import type { RowsProps } from './rows'
 import { grepId, type GrepHit } from './grep'
 
 const JUMP_BLUR_MS = 400
 
 export async function renderPane($: EngineInterface, e: PaneEvent): Promise<RenderElement> {
+  await watchFrame($)
   if (e.surface === 'terminal' && e.props.placement === 'inline') {
     if (e.viewport?.isFullscreen === false) {
       settings.noDock = true

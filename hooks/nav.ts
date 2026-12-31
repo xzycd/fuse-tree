@@ -21,6 +21,7 @@ import { staleSizes } from './sizes'
 import { detectRepo, refreshGit } from './gitstate'
 import { shortcutKey } from './keys'
 import { showOutside, toggleGuard } from './guard'
+import { redraw } from './redraw'
 
 const EXPAND_MAX = 150
 
@@ -100,7 +101,7 @@ async function steer($: EngineInterface, key: string, shift = false, surface?: R
   const peek: Record<string, number> = { f: page, b: -page, pageup: -page, pagedown: page }
   if (key === 'p' && surface !== 'desktop' && t.split && mapping.mapLock?.cursor === t.cursor && mapping.mapLock.pick === t.cursor && peekTarget(t)) {
     mapping.mapLock = null
-    void $.ui.invalidate('ui.render')
+    redraw($)
   } else if (key === 'p' && surface !== 'desktop') await toggleSplit($)
   else if (t.split && previewing.splitShown && surface !== 'desktop' && (key === '[' || key === ']') && turnPage($, key === ']' ? 1 : -1)) return
   else if (t.split && previewing.splitShown && surface !== 'desktop' && key in peek) scrollSplit($, previewing.peekTop + (peek[key] ?? 0))
@@ -159,7 +160,7 @@ export async function pressHeader($: EngineInterface, id: string): Promise<void>
   } else if (id === 'refresh') {
     const spin = ++ui.reloading
     const began = await $.clock.now()
-    void $.ui.invalidate('ui.render')
+    redraw($)
     try {
       tree.searchIndex = null
       for (const scan of mapping.scans.values()) scan.stale = true
@@ -175,7 +176,7 @@ export async function pressHeader($: EngineInterface, id: string): Promise<void>
         if (spin !== ui.reloading) return
         ui.reloading = 0
         ui.reloadSpin += 1
-        void $.ui.invalidate('ui.render')
+        redraw($)
       }
       if (left > 0) $.clock.after(left, settle)
       else settle()

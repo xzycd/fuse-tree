@@ -8,6 +8,7 @@ import { resolve } from './git'
 import { OUTSIDE } from './consts'
 import { loadPreview, parkPreview } from './preview'
 import { repoOf } from './work'
+import { redraw } from './redraw'
 
 export type Guards = Record<string, string[]>
 
@@ -87,7 +88,7 @@ export async function toggleGuard($: EngineInterface, path: string): Promise<voi
   if (own.length) next[key] = own
   else delete next[key]
   guarding.guards = next
-  void $.ui.invalidate('ui.render')
+  redraw($)
   await $.store.set(GUARDS, guarding.guards)
 }
 
@@ -112,7 +113,7 @@ export async function noteOutside($: EngineInterface, file: string): Promise<voi
   guarding.outside = [...guarding.outside, abs]
   if (guarding.outside.length === 1) $.ui.toast(`Claude wrote outside ${shortPath(t.top || t.root)}: ${shortPath(abs)}. w lists these writes.`)
   if (previewing.previewed?.path === OUTSIDE) previewing.previewed = null
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export async function showOutside($: EngineInterface): Promise<void> {

@@ -13,6 +13,7 @@ import { jumpTo } from './jump'
 import { grepId, openHit } from './grep'
 import { ghostsOf } from './order'
 import { claimMarks } from './activity'
+import { redraw } from './redraw'
 
 function headerMessage(data: unknown): { over: unknown; press: unknown } {
   return { over: has(data, 'over') ? data.over : undefined, press: has(data, 'press') ? data.press : undefined }
@@ -34,7 +35,7 @@ export const onMessage: Hook<'ui.message'> = async ($, e, next) => {
     if (data.press) await pressHeader($, id)
     else if (data.over === true || ui.hovered === id) {
       ui.hovered = data.over === true ? id : ''
-      void $.ui.invalidate('ui.render')
+      redraw($)
     }
     return {}
   }

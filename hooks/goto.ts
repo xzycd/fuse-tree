@@ -5,6 +5,7 @@ import { gotoMode, machine, zjump } from './state'
 import { get } from './store'
 import { focusPane, shortPath } from './util'
 import { jumpBlurCancel, jumpClose, jumpInput, jumpTo } from './jump'
+import { redraw } from './redraw'
 
 export const GOTO_LIMIT = 50
 const GOTO_LINK_STATS = 100
@@ -62,7 +63,7 @@ async function gotoRefresh($: EngineInterface): Promise<void> {
   gotoMode.names = names
   gotoMode.listed = true
   gotoMode.sel = Math.min(gotoMode.sel, Math.min(names.length, GOTO_LIMIT) - 1)
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export async function gotoOpen($: EngineInterface, typed?: string): Promise<void> {
@@ -70,7 +71,7 @@ export async function gotoOpen($: EngineInterface, typed?: string): Promise<void
   if (zjump.on) jumpClose($)
   const shown = shortPath((await get($)).root)
   Object.assign(gotoMode, { on: true, typed: typed ?? (shown.endsWith('/') ? shown : `${shown}/`), sel: -1, dir: '', names: [], listed: false, note: '', held: false, miss: 0 })
-  void $.ui.invalidate('ui.render')
+  redraw($)
   void gotoRefresh($)
   $.clock.after(50, async () => focusPane($, (await get($)).root, gotoField()))
 }
@@ -83,14 +84,14 @@ export function gotoClose($: EngineInterface, refocus = false): void {
   jumpBlurCancel()
   Object.assign(gotoMode, { on: false, typed: '', sel: -1, names: [], note: '' })
   gotoMode.seq += 1
-  void $.ui.invalidate('ui.render')
+  redraw($)
   if (refocus) $.clock.after(50, async () => focusPane($, (await get($)).root, 'hk-tree'))
 }
 
 export async function gotoInput($: EngineInterface, value: string): Promise<void> {
   if (!gotoMode.on || value === gotoValue()) return
   Object.assign(gotoMode, { typed: value, sel: -1, note: '' })
-  void $.ui.invalidate('ui.render')
+  redraw($)
   await gotoRefresh($)
 }
 
@@ -102,7 +103,7 @@ async function gotoNext($: EngineInterface, complete: boolean): Promise<void> {
     if (done) return gotoInput($, head + done)
   }
   gotoMode.sel = Math.min(gotoRows().length - 1, gotoMode.sel + 1)
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export async function gotoSubmit($: EngineInterface, text?: string): Promise<void> {
@@ -113,7 +114,7 @@ export async function gotoSubmit($: EngineInterface, text?: string): Promise<voi
   if (kind === 'dir') return gotoTo($, dir)
   gotoMode.note = kind ? 'not a folder' : 'no such folder'
   gotoMode.miss += 1
-  void $.ui.invalidate('ui.render')
+  redraw($)
   focusPane($, (await get($)).root, gotoField())
 }
 
@@ -130,7 +131,7 @@ export async function gotoKey($: EngineInterface, key: string, shift = false): P
   else if (key === 'down') await gotoNext($, false)
   else if (key === 'up' || key === 'tab') {
     gotoMode.sel = Math.max(-1, gotoMode.sel - 1)
-    void $.ui.invalidate('ui.render')
+    redraw($)
   } else if (key === 'backspace' || key === 'delete') await gotoInput($, gotoValue().slice(0, -1))
   else if (key === 'space' || key === ' ' || [...key].length === 1) await gotoInput($, gotoValue() + (key === 'space' ? ' ' : key))
 }

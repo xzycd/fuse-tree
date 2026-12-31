@@ -2,6 +2,7 @@ import { type EngineInterface, update } from 'claude-code'
 import type { FileTree, Activity } from '../types'
 import { tree } from './state'
 import { emptyTree } from './tree'
+import { redraw } from './redraw'
 
 const TREE = { plugin: 'fuse-tree', key: 'tree' } as const
 const ACTIVITY = { plugin: 'fuse-tree', key: 'activity' } as const
@@ -17,7 +18,7 @@ export function put($: EngineInterface, fn: (t: FileTree) => FileTree): Promise<
     tree.snapshot = null
     if (tree.cached) void $.state.set(TREE, tree.cached)
   })
-  $.ui.invalidate('ui.render')
+  redraw($)
   return Promise.resolve()
 }
 

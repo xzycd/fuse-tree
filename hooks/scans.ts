@@ -8,6 +8,7 @@ import { get, patch } from './store'
 import { takeLoc, walkSize } from './sizes'
 import { join, dirname, posix, inside, ancestorsOf } from './tree'
 import { DOUBLE_MS } from './consts'
+import { redraw } from './redraw'
 
 export type Scan = { dir: string; loc: boolean; items: Usage[]; total: number; done: boolean; stale: boolean; stopped: boolean; stop: () => void }
 const SCAN_KEEP = 24
@@ -60,7 +61,7 @@ async function runScan($: EngineInterface, scan: Scan, seeded: boolean): Promise
         drawn = Date.now()
         out = locUsage(parseLocIn(text.slice(0, text.lastIndexOf('\n') + 1), scan.dir), scan.dir).items
         scan.items = out
-        void $.ui.invalidate('ui.render')
+        redraw($)
       }
       if (scan.stopped) return
       const files = parseLocIn(text, scan.dir)
@@ -73,7 +74,7 @@ async function runScan($: EngineInterface, scan: Scan, seeded: boolean): Promise
         if (scan.stopped) return
         const path = join(scan.dir, entry.name)
         out.push({ path, name: entry.name, bytes: entry.kind === 'dir' && !entry.isLink ? Math.max(0, await walkSize($, path)) : entry.kind === 'file' ? entry.size : 0 })
-        if (!seeded) void $.ui.invalidate('ui.render')
+        if (!seeded) redraw($)
       }
     } else {
       const argv = (await osName($)) === 'darwin' ? ['sh', '-c', DU_DARWIN_SH, 'sh', scan.dir] : ['du', '-akxH', '-d', '2', '--', scan.dir]
@@ -89,7 +90,7 @@ async function runScan($: EngineInterface, scan: Scan, seeded: boolean): Promise
         drawn = Date.now()
         out = parseDu(text.slice(0, text.lastIndexOf('\n') + 1), scan.dir).items
         scan.items = out
-        void $.ui.invalidate('ui.render')
+        redraw($)
       }
       if (scan.stopped) return
       const got = parseDu(text, scan.dir)
@@ -101,20 +102,20 @@ async function runScan($: EngineInterface, scan: Scan, seeded: boolean): Promise
     if (/aborted/.test(messageOf(err))) {
       const key = `${scan.loc ? 'loc:' : ''}${scan.dir}`
       if (mapping.scans.get(key) === scan) mapping.scans.delete(key)
-      void $.ui.invalidate('ui.render')
+      redraw($)
       return
     }
   }
   scan.items = out
   scan.total = total || out.reduce((a, u) => a + u.bytes, 0)
   scan.done = true
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export async function mapUp($: EngineInterface, anchor: string): Promise<void> {
   const t = await get($)
   mapping.mapLock = { anchor: dirname(anchor), pick: anchor, cursor: t.cursor }
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export function markStale($: EngineInterface, paths: string[]): void {
@@ -130,7 +131,7 @@ export function markStale($: EngineInterface, paths: string[]): void {
       scan.stale = true
       any = true
     }
-    if (any) void $.ui.invalidate('ui.render')
+    if (any) redraw($)
   })
 }
 
@@ -148,7 +149,7 @@ export async function pickTile($: EngineInterface, id: string): Promise<void> {
   const shows = inside(t.root, id) && !isIgnored(t.root, id) && (t.showHidden || !id.slice(id.lastIndexOf('/') + 1).startsWith('.'))
   mapping.mapLock = { anchor: mapping.mapAnchor, pick: id, cursor: shows ? id : t.cursor }
   if (!shows) {
-    void $.ui.invalidate('ui.render')
+    redraw($)
     return
   }
   await patch($, cur => ({ expanded: [...new Set([...cur.expanded, ...ancestorsOf(id, cur.root)])], cursor: id, selected: id, scroll: null }))
@@ -157,7 +158,7 @@ export async function pickTile($: EngineInterface, id: string): Promise<void> {
 
 function drillTile($: EngineInterface, id: string, cursor: string): void {
   mapping.mapLock = { anchor: id, pick: '', cursor }
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export async function mapKey($: EngineInterface, key: string): Promise<boolean> {

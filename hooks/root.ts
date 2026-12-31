@@ -11,10 +11,11 @@ import { cwdOf, openPane, shortPath } from './util'
 import { grepClear } from './grep'
 import { jumpClose, recordVisit } from './jump'
 import { resolve } from './git'
+import { redraw } from './redraw'
 
 const ROOT = { plugin: 'fuse-tree', key: 'root' } as const
 
-async function readRoot($: EngineInterface): Promise<RootState | undefined> {
+export async function readRoot($: EngineInterface): Promise<RootState | undefined> {
   return (await $.state.get(ROOT)).value
 }
 
@@ -22,7 +23,7 @@ async function writeRoot($: EngineInterface, next: RootState): Promise<void> {
   const changed = tree.mode !== next.mode
   tree.mode = next.mode
   await $.state.set(ROOT, next)
-  if (changed) $.ui.invalidate('ui.render')
+  if (changed) redraw($)
 }
 
 export async function reset($: EngineInterface, root: string, focus = false, ready?: Promise<void>): Promise<void> {

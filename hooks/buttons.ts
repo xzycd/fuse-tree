@@ -8,6 +8,7 @@ import { settings, machine, flashing } from './state'
 import { get, patch } from './store'
 import { armCollapse, autoCollapseOn } from './activity'
 import { search } from './search'
+import { redraw } from './redraw'
 
 export type ButtonName = 'shimmer' | 'hidden' | 'touched' | 'column' | 'collapse'
 
@@ -38,7 +39,7 @@ let ageTick: Timer | null = null
 
 export function syncAgeTick($: EngineInterface): void {
   ageTick?.cancel()
-  ageTick = settings.showAge ? $.clock.every(AGE_TICK_MS, () => $.ui.invalidate('ui.render')) : null
+  ageTick = settings.showAge ? $.clock.every(AGE_TICK_MS, () => redraw($)) : null
 }
 
 const COLUMNS = ['date', 'age', 'size', 'loc', 'files'] as const
@@ -122,7 +123,7 @@ async function apply($: EngineInterface, name: ButtonName, value: string): Promi
   button.write(value)
   const live = button.live(value)
   if (Object.keys(live).length) await patch($, () => live)
-  else void $.ui.invalidate('ui.render')
+  else redraw($)
   if (name === 'column') syncAgeTick($)
   if (name === 'collapse') await settleCollapse($)
   if (name === 'touched') {
@@ -193,5 +194,5 @@ export async function readConfig($: EngineInterface): Promise<void> {
     await apply($, name, value)
     changed = true
   }
-  if (changed) void $.ui.invalidate('ui.render')
+  if (changed) redraw($)
 }

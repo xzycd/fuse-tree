@@ -10,6 +10,7 @@ import { peekTarget } from './preview'
 import { BRANCH_ROW } from './consts'
 import { wantTimes, wantSizes, wantCounts, wantLoc } from './sizes'
 import { counted } from './loc'
+import { redraw } from './redraw'
 
 const RUNNING_MAX_MS = 600_000
 export const DESK_ROWS = 150
@@ -22,7 +23,7 @@ export async function layoutOf($: EngineInterface, v: Look) {
   else if (settings.showHints && ui.hintRoot !== t.root) {
     ui.hintRoot = t.root
     ui.hintUntil = now + HINT_MS
-    $.clock.after(HINT_MS, () => void $.ui.invalidate('ui.render'))
+    $.clock.after(HINT_MS, () => redraw($))
   }
   const hintOn = now < ui.hintUntil
   const live = (await activities($)).filter(a => now - a.at < (a.state === 'running' ? RUNNING_MAX_MS : ACTIVITY_TTL_MS))

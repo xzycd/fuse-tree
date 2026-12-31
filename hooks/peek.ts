@@ -2,6 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { removeTemp, osName, messageOf, stopStream } from './util'
 import { pics } from './state'
 import { isAbsolute, dirname } from './tree'
+import { redraw } from './redraw'
 
 const IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'heic', 'heif', 'ico', 'jxl', 'qoi', 'tga'])
 const VIDEO = new Set(['mp4', 'm4v', 'mkv', 'webm', 'mov', 'avi', 'wmv', 'flv', 'mpg', 'mpeg', '3gp', 'ogv'])
@@ -243,7 +244,7 @@ async function convert($: EngineInterface, job: PictureJob): Promise<void> {
     if (entry?.sig === cur.sig && made.state === 'failed' && made.note === 'cancelled') pics.pictures.delete(cur.key)
     else if (entry?.sig === cur.sig) entry.picture = made
     else if (made.state === 'ready' && made.file !== cur.path) void removeTemp($, made.file)
-    void $.ui.invalidate('ui.render')
+    redraw($)
     cur = nextJob
     nextJob = null
   }

@@ -3,6 +3,7 @@ import type { EngineInterface, RenderSurface } from 'claude-code'
 import { ui } from './state'
 import { PANE } from './consts'
 import { clean } from './util'
+import { redraw } from './redraw'
 
 export type ShortcutKey = { key: string; label: string; terminal?: true }
 export type ShortcutGroup = { title: string; keys: ShortcutKey[] }
@@ -91,14 +92,14 @@ export function toggleShortcuts($: EngineInterface, open = !ui.shortcutsShown): 
   ui.shortcutsShown = open
   ui.shortcutsTop = 0
   deskKeysAt = 0
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export function scrollShortcuts($: EngineInterface, by: number): void {
   const top = Math.max(0, Math.min(ui.shortcutsMax, ui.shortcutsTop + by))
   if (top === ui.shortcutsTop) return
   ui.shortcutsTop = top
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export function shortcutKey($: EngineInterface, key: string, surface?: RenderSurface): boolean {

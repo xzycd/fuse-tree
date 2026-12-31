@@ -401,8 +401,8 @@ test('the right column button saves date, age, size, loc and files in turn, and 
   const config: Record<string, string> = { 'fuse-tree.column': 'date' }
   const { clock, writes, open, close } = buttonSession($, on, config, { rows: true })
   let renders = 0
-  on('ui.invalidate', (_$, e, next) => {
-    if (e.event === 'ui.render') renders++
+  on('state.set', (_$, e, next) => {
+    if (e.key === 'frame') renders++
     return next(e)
   })
   const quiet = async () => {

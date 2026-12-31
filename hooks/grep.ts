@@ -12,6 +12,7 @@ import { scopeSearch } from './search'
 import { loadPreview, parkPreview, diffFile } from './preview'
 import { openTerminal } from './editor'
 import { toggleGuard } from './guard'
+import { redraw } from './redraw'
 
 export const GREP_LIMIT = 200
 const GREP_MS = 15_000
@@ -25,7 +26,7 @@ export type GrepHit = { path: string; line: number; text: string }
 export function staleGrep($: EngineInterface): void {
   if (!grep.key) return
   grep.key = ''
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export function grepOn(t: FileTree): boolean {
@@ -99,7 +100,7 @@ async function grepSpawn($: EngineInterface, t: FileTree, q: string, mine: numbe
   if (grep.seq !== mine) return
   if (!t.top && targets.length === 0) {
     grep.busy = false
-    void $.ui.invalidate('ui.render')
+    redraw($)
     return
   }
   const ascii = t.searchRegex && ereFor(t, q) !== null
@@ -180,7 +181,7 @@ async function grepSpawn($: EngineInterface, t: FileTree, q: string, mine: numbe
       grep.capped = capped
       grep.rows = [...files.entries()].flatMap(([path, hits]) => [{ path, line: 0, text: String(hits.length) }, ...hits])
       grep.note = note || (count ? '' : err)
-      void $.ui.invalidate('ui.render')
+      redraw($)
       const row = grep.rows[grep.sel] ?? grep.rows[0]
       if (row) void patch($, () => ({ selected: row.path }))
     }
@@ -212,7 +213,7 @@ export async function grepNav($: EngineInterface, key: string, surface?: RenderS
   const by: Record<string, number> = { up: -1, k: -1, down: 1, j: 1, pageup: -10, pagedown: 10, home: -Infinity, end: Infinity }
   if (key in by) {
     grep.sel = Math.max(0, Math.min(last, grep.sel + (by[key] ?? 0)))
-    void $.ui.invalidate('ui.render')
+    redraw($)
     const row = grep.rows[grep.sel]
     if (row) await patch($, () => ({ selected: row.path }))
     if (surface === 'desktop' && row) void $.ui.scroll({ to: { key: `grep-row:${grepId(row)}` }, in: PANE, block: 'nearest' }).catch(() => undefined)
