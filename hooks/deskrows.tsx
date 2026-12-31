@@ -3,9 +3,9 @@ import { type Layout, DESK_ROWS } from './layout'
 import type { Grid } from './cells'
 import type { Columns } from './columns'
 import { type Specs, ROWS_BUDGET } from './specs'
-import { nodeIcon, nodeWidth, ink, DESK, ROW_PX, rowSvg, STEP_PX, GAP_PX } from './svg'
-import { blankSvg, emberInk, haloInk, heatInk, sparkSvg, sparkTop, tailSvg, treeSvg } from './glow'
-import { COLD, heat } from './heat'
+import { nodeIcon, nodeWidth, ink, DESK, DESK_GIT, ROW_PX, rowSvg, STEP_PX, GAP_PX } from './svg'
+import { type Kind, blankSvg, emberInk, haloInk, heatInk, sparkSvg, sparkTop, cellsOf, tailSvg, treeSvg, typeInk } from './glow'
+import { COLD, heat, rolled } from './heat'
 import { fusesOf } from './fuse'
 import { weigh, shortPath } from './util'
 import type { HitProps } from './hit'
@@ -18,7 +18,8 @@ import type { RenderElement } from 'claude-code'
 const DESK_TREE_CHARS = 110_000
 const GREP_CHARS = 120_000
 const GREP_NODES = 1_400
-const GLOW_ROWS = 24
+const GLOW_ROWS = 6
+const HALOS = [['halo-far', 0.7], ['halo-near', 0.2]] as const
 const PX_PER_COL = 8
 const DESK_ROW_CHARS = 200
 const GREP_ROW_CHARS = 40
@@ -167,29 +168,29 @@ type Drawn = Look & Layout & Grid & Columns & Specs & DeskRows
 function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[]) => RenderElement): RenderElement {
   const { e, t, g, now, Box, Text, accentInk, accentText, deskCur, deskCursor, tint, deskParts, widths } = c
   const { fuses, spark } = fusesOf(t.root, deskParts.map(p => p.r), now, settings.shimmerOn)
-  const path = new Map<string, number>()
+  const path = new Map<string, { level: number; kind: Kind }>()
   for (const f of fuses) for (const s of f.stops) {
     const id = deskParts[s.row]?.n.id
-    if (id) path.set(id, Math.min(path.get(id) ?? COLD, f.level))
+    if (id && !path.has(id)) path.set(id, f)
   }
-  const cell = (r: { p: Drawn['deskParts'][number] }, col: '+' | '-' | 'metric') => (widths[col] ? r.p.cells[col]?.t ?? '' : '')
   const linesOf = (id: string) => (t.diff[id] ?? [0, 0]).reduce((sum, x) => sum + x, 0)
   const most = Math.max(1, ...deskParts.map(p => (p.n.kind === 'dir' && p.r.open ? 0 : linesOf(p.n.id))))
   const rows = deskParts.map((p, k) => {
     const isDir = p.n.kind === 'dir'
-    const onPath = path.get(p.n.id) ?? COLD
-    const level = isDir && p.r.open ? onPath : Math.min(p.level, onPath)
+    const onPath = path.get(p.n.id)
+    const { level, kind } = isDir && p.r.open ? onPath ?? { level: COLD, kind: 'write' as const } : p
     const isQuiet = p.isIgnored || p.n.hidden
     const isGone = p.status === 'D' && !isDir
     const held = isDir && !p.r.open ? (t.counts[p.n.id] ?? [0, 0, 0]).reduce((sum, x) => sum + x, 0) : 0
     const isChanged = Boolean(p.status || held) && !isGone
-    const color = level === 0 && isDir ? DESK.bright : level < COLD ? heatInk(g, level) : isQuiet || isGone ? DESK.muted : isChanged ? emberInk(g) : DESK.soft
-    return { p, k, isDir, onPath, level, isQuiet, isGone, held, isChanged, color, lines: isDir && p.r.open ? 0 : linesOf(p.n.id) }
+    const isWarm = level < COLD && !(isDir && kind === 'read')
+    const color = isWarm ? heatInk(g, isDir && kind === 'write' ? Math.min(3, level + 1) : level, kind) : isQuiet || isGone ? DESK.muted : isChanged ? emberInk(g) : DESK.soft
+    return { p, k, isDir, onPath, level, kind, isWarm, isQuiet, isGone, held, isChanged, color, lines: isDir && p.r.open ? 0 : linesOf(p.n.id) }
   })
   type Drawable = (typeof rows)[number]
-  const nameOf = ({ p, color, level, isGone }: Drawable) => (
+  const nameOf = ({ p, color, level, kind, isDir, isGone }: Drawable) => (
     <Box key={`row:${p.n.id}`} flexGrow={1} flexDirection="row" alignItems="center">
-      <Text color={color} weight={level === 0 ? 'semibold' : 'regular'} strikethrough={isGone || undefined} wrap="truncate-end">
+      <Text color={color} weight={level === 0 && kind === 'write' && !isDir ? 'semibold' : 'regular'} strikethrough={isGone || undefined} wrap="truncate-end">
         {p.parts.some(x => x.hit) ? p.parts.map((x, i) => (x.hit ? <Text key={`hl-${i}`} color={accentText} weight="semibold">{x.t}</Text> : x.t)) : p.n.name}
         {p.isLink ? <Text {...tint(p.linkColor)}>{` → `}</Text> : null}
       </Text>
@@ -201,9 +202,9 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
     if (run?.[0]?.p.r.depth === r.p.r.depth) run.push(r)
     else runs.push([r])
   }
-  const glowing = settings.shimmerOn ? rows.filter(r => r.level < COLD || r.isChanged).sort((a, b) => a.level - b.level).slice(0, GLOW_ROWS).sort((a, b) => a.k - b.k) : []
-  const halo = (key: string, blur: number, ink: (level: number) => string | null) => {
-    const lit = glowing.flatMap(r => (ink(r.level) ? [{ ...r, ink: ink(r.level) ?? '' }] : []))
+  const glowing = settings.shimmerOn ? rows.filter(r => r.kind === 'write' && haloInk(g, r.level) && !(r.isDir && r.p.r.open)).sort((a, b) => a.level - b.level).slice(0, GLOW_ROWS).sort((a, b) => a.k - b.k) : []
+  const halo = (key: string, blur: number) => {
+    const lit = glowing.map(r => ({ ...r, ink: haloInk(g, r.level, key === 'halo-near') ?? g.accent }))
     if (!lit.length) return null
     const rest = rows.length - 1 - (lit[lit.length - 1]?.k ?? 0)
     return (
@@ -215,7 +216,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
             <Box position="relative" flexGrow={1}>
               <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="row" alignItems="center">
                 <Svg source={blankSvg(nodeWidth(r.p.r.depth), 1)} alt="" width={nodeWidth(r.p.r.depth)} height={1} />
-                <Text color={r.ink} weight={r.level === 0 ? 'semibold' : 'regular'} wrap="truncate-end">{r.p.n.name}</Text>
+                <Text color={r.ink} weight={r.level === 0 && !r.isDir ? 'semibold' : 'regular'} wrap="truncate-end">{r.p.n.name}</Text>
               </Box>
             </Box>,
           ]
@@ -226,18 +227,25 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
   }
   const cursor = rows.find(r => r.p.n.id === t.cursor)
   const marked = rows.filter(r => r.p.isPicked || r === cursor)
-  const tail = tailSvg(g, rows.map(r => ({
-    added: cell(r, '+'),
-    removed: cell(r, '-'),
-    metric: cell(r, 'metric'),
-    metricInk: ink(r.p.cells.metric?.c),
-    label: r.isDir ? (r.held ? String(r.held) : '') : r.p.status,
-    labelInk: r.p.status === 'D' || r.p.status === 'U' ? DESK.urgent : r.level < COLD || r.isChanged ? r.color : DESK.muted,
-    ink: r.level < COLD ? r.color : emberInk(g),
-    share: r.lines && (widths['+'] || widths['-']) ? Math.log1p(r.lines) / Math.log1p(most) : 0,
-    level: r.level,
-    isBanned: r.p.isIgnored,
-  })))
+  const tail = tailSvg(g, rows.map(r => {
+    const added = widths['+'] && r.p.cells['+'] ? t.diff[r.p.n.id]?.[0] ?? 0 : 0
+    const removed = widths['-'] && r.p.cells['-'] ? t.diff[r.p.n.id]?.[1] ?? 0 : 0
+    const share = r.lines && (widths['+'] || widths['-']) ? Math.log1p(r.lines) / Math.log1p(most) : 0
+    const isEdited = r.level === 0 && r.kind === 'write'
+    const meter = settings.shimmerOn && (r.lines || r.level < COLD) ? rolled(`meter ${r.p.n.id}`, cellsOf(added, removed, share).lit, now) : null
+    return {
+      added,
+      removed,
+      share,
+      metric: widths.metric ? r.p.cells.metric?.t ?? '' : '',
+      metricInk: ink(r.p.cells.metric?.c),
+      label: r.isDir ? (r.held ? String(r.held) : '') : r.p.status,
+      labelInk: r.isDir ? DESK.soft : DESK_GIT[r.p.status] ?? DESK.urgent,
+      level: r.kind === 'write' ? r.level : COLD,
+      isBanned: r.p.isIgnored,
+      ...(meter && isEdited ? { meter } : {}),
+    }
+  }), Boolean(t.top) && Boolean(widths['+'] || widths['-']), now)
   const wide = Math.min(1200, Math.ceil(e.props.bodyColumns * PX_PER_COL * 1.2))
   const changed = rows.filter(r => r.lines)
   const says = changed.slice(0, 12).map(r => `${r.p.n.name} ${r.p.cells['+']?.t ?? '+0'} ${r.p.cells['-']?.t ?? '−0'}`).join(', ')
@@ -259,8 +267,8 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
           depth: r.p.r.depth,
           chevron: r.isDir ? (r.p.r.open ? 'open' as const : 'closed' as const) : null,
           icon: r.p.isGuard ? 'x' as const : nodeIcon(r.p.n, r.p.isRepo),
-          ink: r.p.isGuard ? DESK.urgent : r.level < COLD ? (r.level === 0 ? DESK.bright : r.color) : DESK.muted,
-          chevronInk: r.onPath < COLD ? DESK.bright : DESK.muted,
+          ink: r.p.isGuard ? DESK.urgent : r.isWarm ? (r.level === 0 && r.kind === 'write' ? DESK.bright : r.color) : typeInk(g, nodeIcon(r.p.n, r.p.isRepo)),
+          chevronInk: r.onPath?.kind === 'write' ? DESK.bright : DESK.muted,
           isDim: r.isQuiet && r.level === COLD,
         })), fuses)} alt={`${rows.length} files and folders`} width={wide} height={rows.length * ROW_PX} />
       </Box>
@@ -270,8 +278,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
           <Svg key="fuse-svg" source={comet.source} alt="Claude is editing here" width={comet.width} height={((spark.stops.at(-1)?.row ?? 0) - drop + 2) * ROW_PX} />
         </Box>
       ) : null}
-      {halo('halo-far', 1.3, level => haloInk(g, level))}
-      {halo('halo-near', 0.45, level => (level <= 2 ? haloInk(g, Math.max(0, level - 1)) : null))}
+      {HALOS.map(([key, blur]) => halo(key, blur))}
       <Box key="names" position="relative" flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
         {runs.map(run => (
           <Box flexDirection="row">

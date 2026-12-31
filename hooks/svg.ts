@@ -163,16 +163,16 @@ export const DESK = {
   muted: '#77777d',
   ink: '#000000',
   jump: '#ff6a5c',
-  jumpOn: '#ff6a5c0f',
-  jumpSel: '#ff6a5c1f',
+  jumpOn: '#ffffff0f',
+  jumpSel: '#ffffff1f',
   guide: '#808080',
   urgent: '#ff2e2e',
   selection: '#8080804d',
   hover: '#8080801f',
-  field: '#80808026',
-  cursor: '#ff2e2e1f',
+  field: '#1f1f1f',
+  cursor: '#ffffff14',
   edge: '#80808040',
-  toolOn: '#ff2e2e33',
+  toolOn: '#ffffff24',
   addBg: '#3fb9502e',
   delBg: '#ef53502e',
 }
@@ -225,17 +225,18 @@ export const ROW_PX = 24
 export const GAP_PX = 6
 export const CHEVRON_PX = 9
 export const STEP_PX = 16
+export const ICON_PX = 14
 
 export function rowSvg(depth: number, chevron: 'open' | 'closed' | null, icon: IconName | null, color: string, chevronColor: string = DESK.muted, gap: number = GAP_PX): string {
   const w = depth * STEP_PX + STEP_PX * 2 + gap
   const guides = Array.from({ length: depth }, (_, i) => `<rect x="${i * STEP_PX + 7.5}" y="0" width="1" height="${ROW_PX}" fill="${DESK.guide}" fill-opacity="0.35" stroke="none"/>`).join('')
   const x = depth * STEP_PX
   const chev = chevron ? glyph(chevron === 'open' ? 'chevron-down' : 'chevron-right', chevronColor, x + (STEP_PX - CHEVRON_PX) / 2, (ROW_PX - CHEVRON_PX) / 2, CHEVRON_PX, 3.2) : ''
-  const pic = icon ? glyph(icon, color, x + STEP_PX, (ROW_PX - 16) / 2, 16) : ''
+  const pic = icon ? glyph(icon, color, x + STEP_PX + 1, (ROW_PX - ICON_PX) / 2, ICON_PX) : ''
   return frame(w, ROW_PX, guides + chev + pic)
 }
 
-export const GUT_PX = 14
+export const GUT_PX = 16
 
 export const nodeWidth = (depth: number) => GUT_PX + (depth + 2) * STEP_PX + GAP_PX
 

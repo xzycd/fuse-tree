@@ -99,7 +99,7 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
   const selBg = desk ? '' : selectionOn(theme.selection, theme.bg, base)
   const rowColors = { activeBg: selBg, hoverBg: settings.palette.hover ?? (theme.selection.startsWith('#') ? faint(theme.selection) : ''), tones: follows ? THEME_SHIMMER : light ? LIGHT_SHIMMER : SHIMMER }
   ui.nativeScroll = e.surface === 'desktop'
-  const accentInk = ink(theme.accent, DESK.accent)
+  const accentInk = desk ? ink(settings.palette.theme.accent, DESK.text) : ink(theme.accent, DESK.accent)
   const accentText = desk ? DESK.bright : accentInk
   const mutedInk = ink(theme.muted, DESK.muted)
   const dc = (c: string | undefined) => (desk && c ? ink(c, c) : c)

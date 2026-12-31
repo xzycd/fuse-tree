@@ -11,9 +11,7 @@ import { classifyLink } from './links'
 import { CHEVRON_OPEN, CHEVRON_CLOSED, GUARD, isMemory, BRAIN, fileIcon } from './icons'
 import { clean } from './util'
 import { cutCells } from './width'
-import { COLD, hottestIn, levelAt } from './heat'
-import { heatInk } from './glow'
-import { DESK } from './svg'
+import { COLD, warmest } from './heat'
 
 const NAME_MIN = 10
 export const COLS = ['+', '-', '?', 'M', 'D', 'metric'] as const
@@ -28,10 +26,9 @@ export function whenText(ms: number, now: number): string {
 }
 
 export function gridOf($: EngineInterface, c: Look & Layout & Toolbar) {
-  const { t, g, unicode, desk, theme, rows, gitColors, addColor, delColor, warnColor, guarded, now, bright, dimmed, ignored, untracked, width, inSet, grepping, pinned, shown, drawn } = c
+  const { t, unicode, desk, theme, rows, gitColors, addColor, delColor, warnColor, guarded, now, bright, dimmed, ignored, untracked, width, inSet, grepping, pinned, shown, drawn } = c
   const sizePad = desk ? '\u2007' : ' '
   const isLong = (n: FileNode): boolean => settings.longFile > 0 && t.column === 'loc' && n.kind === 'file' && (metrics.locCache.get(n.id) ?? 0) > settings.longFile
-  const levelIn = (n: FileNode, isOpen: boolean) => (n.kind !== 'dir' ? levelAt(n.id, now) : isOpen ? COLD : hottestIn(n.id, now))
   const cellsOf = (n: FileNode, isOpen = false): Partial<Record<Col, Seg>> => {
     const loc = desk && isOpen ? undefined : t.diff[n.id]
     const metric = t.column === 'loc'
@@ -63,8 +60,8 @@ export function gridOf($: EngineInterface, c: Look & Layout & Toolbar) {
         : ''
     const counts = n.kind === 'dir' && !desk ? t.counts[n.id] : undefined
     const cells: Partial<Record<Col, Seg>> = {}
-    if (loc && loc[0] > 0) cells['+'] = { t: `+${loc[0]}`, c: desk ? heatInk(g, levelIn(n, isOpen)) : addColor }
-    if (loc && loc[1] > 0) cells['-'] = desk ? { t: `−${loc[1]}`, c: DESK.muted } : { t: `-${loc[1]}`, c: delColor }
+    if (loc && loc[0] > 0) cells['+'] = { t: `+${loc[0]}`, c: addColor }
+    if (loc && loc[1] > 0) cells['-'] = { t: `${desk ? '−' : '-'}${loc[1]}`, c: delColor }
     if (counts && counts[0] > 0) cells['?'] = { t: `?:${counts[0]}`, c: gitColors['?'] ?? addColor }
     if (counts && counts[1] > 0) cells.M = { t: `M:${counts[1]}`, c: gitColors.M ?? 'ansi256(3)' }
     if (counts && counts[2] > 0) cells.D = { t: `D:${counts[2]}`, c: theme.urgent }
@@ -96,7 +93,7 @@ export function gridOf($: EngineInterface, c: Look & Layout & Toolbar) {
     const isGuard = guarded.has(n.id)
     const iconColor = isGuard ? theme.urgent : isIgnored ? theme.muted : (gitColor ?? (n.hidden ? theme.muted : n.kind === 'dir' ? theme.accent : theme.muted))
     const nameColor = isIgnored ? theme.muted : (gitColor ?? (n.hidden ? theme.muted : theme.fg || undefined))
-    const level = desk ? levelIn(n, r.open) : COLD
+    const { level, kind } = desk && !(n.kind === 'dir' && r.open) ? warmest(n.id, n.kind === 'dir', now) : { level: COLD, kind: 'write' as const }
     const cells = cellsOf(n, r.open)
     if (!desk && cells.metric && gitColor && !isIgnored && !isLong(n)) cells.metric = { ...cells.metric, c: gitColor }
     const hasCounts = Boolean(cells['?'] || cells.M || cells.D)
@@ -129,7 +126,7 @@ export function gridOf($: EngineInterface, c: Look & Layout & Toolbar) {
       return cell ? { t: pad, c: cell.c } : { t: pad }
     })
     right.push({ t: badge, c: status && !hasCounts ? gitColor : theme.muted, b: true })
-    return { spec: { id: n.id, left: clean(left), right: clean(right), ...(isPicked ? { on: true as const } : {}) }, n, r, cells, level, status: hasCounts ? '' : (status ?? ''), gitColor, isIgnored: isIgnored && !hasCounts && !status, iconColor, nameColor, lit, tone, isDim, isBright, isRepo, isGuard, isPicked, isLink, link, linkColor, parts: hl(n.name) }
+    return { spec: { id: n.id, left: clean(left), right: clean(right), ...(isPicked ? { on: true as const } : {}) }, n, r, cells, level, kind, status: hasCounts ? '' : (status ?? ''), gitColor, isIgnored: isIgnored && !hasCounts && !status, iconColor, nameColor, lit, tone, isDim, isBright, isRepo, isGuard, isPicked, isLink, link, linkColor, parts: hl(n.name) }
   }
   const rowSpec = (r: (typeof rows)[number]): RowSpec => rowParts(r).spec
   return { widths, rowParts, rowSpec }

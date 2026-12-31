@@ -2,8 +2,8 @@ import { expect, test } from 'claude-code/testing'
 import { BRANCH_ROW } from '../hooks/consts'
 import { hitProps } from '../hooks/deskrows'
 import { rowAt } from '../hooks/hit'
-import { GLOWS, heatInk, soft } from '../hooks/glow'
-import { COLD, chargeAt, comboNow, douse, focusAt, heat, hottestIn, ignite, latestWrite, levelAt } from '../hooks/heat'
+import { cellsOf, comboSvg, GLOWS, glowOf, heatInk, litTicks, reactorSvg, soft, tailSvg, tallySvg, treeSvg, trailSvg, typeInk, washSvg } from '../hooks/glow'
+import { COLD, chargeAt, comboNow, douse, focusAt, heat, hottestIn, ignite, latestWrite, levelAt, rolled, warmest } from '../hooks/heat'
 import { type Ran, type World, has, kids, mountPane, propsOf, texts, world } from './world'
 
 const T0 = 1_800_000_000_000
@@ -68,7 +68,7 @@ test('a commit lets the heat out of every written file', () => {
 
 test('every colour set keeps names, cooling names and quiet text at 4.5:1 or better on its ground', () => {
   const lum = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0)
-  const low = GLOWS.flatMap(g => [g.text, g.mute, g.head, soft(g), ...[0, 1, 2, 3].map(l => heatInk(g, l))].map(c => ({ glow: g.name, c, ratio: (lum(c) + 0.05) / (lum(g.ink) + 0.05) }))).filter(x => x.ratio < 4.5)
+  const low = GLOWS.flatMap(g => [g.text, g.mute, g.head, soft(g), g.read, g.add, g.del, g.commit, g.warn, ...[0, 1, 2, 3].flatMap(l => (['write', 'read', 'commit'] as const).map(k => heatInk(g, l, k)))].map(c => ({ glow: g.name, c, ratio: (lum(c) + 0.05) / (lum(g.ink) + 0.05) }))).filter(x => x.ratio < 4.5)
   expect(low).toEqual([])
 })
 
@@ -117,7 +117,7 @@ for (const [option, hud, accent] of [['match', 'ice', '#3da9ff'], ['match', unde
     on('state.get', (_$, e, next) => (e.plugin === 'usage-hud' ? { value: { value: hud, version: 1 } } : next(e)) as never)
     const clock = world(on, WORLD(), [])
     const ui = await mountPane($, clock, root, 'desktop')
-    expect(drawn(drawings(await ui.drawn()), /lines added/)).toContain(accent)
+    expect(drawn(drawings(await ui.drawn()), /files? changed/)).toContain(accent)
     await ui.unmount()
   })
 
@@ -214,5 +214,123 @@ test('desktop: a pane narrower than a drawing crops it at the edge and never shr
   const wide = drawings(await ui.drawn()).filter(d => d.source.includes('viewBox') && Number(/width="(\d+)"/.exec(d.source)?.[1]) > 100)
   expect(wide.length).toBeGreaterThan(3)
   for (const d of wide) expect(d.source).toContain('preserveAspectRatio="xMinYMin slice"')
+  await ui.unmount()
+})
+
+const g = glowOf('violet')
+const REST = { from: 0, to: 0, at: 0 }
+const RING = { charge: 0.5, ring: REST, wroteAt: 0, commitAt: 0, lapAt: 0, now: T0 }
+const TAIL = { added: 9, removed: 1, metric: '', metricInk: '', label: '', labelInk: '', share: 1, level: 0, isBanned: false }
+const EFFECTS: [string, (at: number) => string][] = [
+  ['ticks landing', at => reactorSvg(g, { ...RING, ring: { from: litTicks(0.5) - 3, to: litTicks(0.5), at } })],
+  ['commit rings', at => reactorSvg(g, { ...RING, commitAt: at })],
+  ['milestone lap', at => reactorSvg(g, { ...RING, lapAt: at })],
+  ['pill glint', at => comboSvg(g, 10, at, at, T0).source],
+  ['rolling digits', at => tallySvg(g, { from: 9, to: 120, at }, 3, false, T0).source],
+  ['meter cells', at => tailSvg(g, [{ ...TAIL, meter: { from: 1, to: 5, at } }], true, T0).source],
+  ['commit sweep', at => washSvg(g, 0.5, at, T0)],
+  ['trail check', at => trailSvg(g, [{ level: 1, kind: 'commit' }], 1, 24, at, T0)],
+]
+
+for (const [name, draw] of EFFECTS)
+  test(`effect: ${name} moves once, stops for reduced motion, and draws nothing extra a moment later`, () => {
+    const live = draw(T0)
+    expect(live).toContain('animation:')
+    expect(live).toContain('prefers-reduced-motion:reduce')
+    expect(live).not.toContain('infinite')
+    expect(draw(T0 - 2_000)).not.toContain('animation:')
+    expect(draw(T0 - 2_000)).not.toContain('class="once')
+  })
+
+test('a milestone runs its lap in place of the tick landing, and only when the chain crosses 10, 25, 50 or 100', () => {
+  douse()
+  ignite({ [file]: 'orange' }, T0, 9)
+  expect(heat.milestoneAt).toBe(0)
+  ignite({ [file]: 'orange' }, T0 + 1_000, 3)
+  expect(heat.milestoneAt).toBe(T0 + 1_000)
+  ignite({ [file]: 'orange' }, T0 + 2_000)
+  expect(heat.milestoneAt).toBe(T0 + 1_000)
+  const both = reactorSvg(g, { ...RING, ring: { from: 1, to: litTicks(0.5), at: T0 }, wroteAt: T0, lapAt: T0 })
+  expect(both).toContain('once lap')
+  expect(both).not.toContain('once go')
+  douse()
+})
+
+test('a rolled value starts still, moves from the last one, and holds until it changes again', () => {
+  douse()
+  expect(rolled('x', 4, T0)).toEqual({ from: 4, to: 4, at: 0 })
+  expect(rolled('x', 7, T0 + 1)).toEqual({ from: 4, to: 7, at: T0 + 1 })
+  expect(rolled('x', 7, T0 + 2)).toEqual({ from: 4, to: 7, at: T0 + 1 })
+  douse()
+  expect(rolled('x', 9, T0 + 3).at).toBe(0)
+})
+
+test('the change meter shows both colours whenever lines were added and removed', () => {
+  expect([cellsOf(0, 0, 1), cellsOf(500, 1, 1), cellsOf(1, 500, 1), cellsOf(3, 0, 0.1), cellsOf(0, 3, 0.1), cellsOf(1, 1, 0.01)])
+    .toEqual([{ lit: 0, adds: 0 }, { lit: 5, adds: 4 }, { lit: 5, adds: 1 }, { lit: 1, adds: 1 }, { lit: 1, adds: 0 }, { lit: 2, adds: 1 }])
+})
+
+test('a folder keeps the heat of a write inside it, however fresh a read next to it is', () => {
+  douse()
+  ignite({ [`${root}/src/c.ts`]: 'purple' }, T0)
+  expect(warmest(`${root}/src`, true, T0)).toEqual({ level: 1, kind: 'read' })
+  ignite({ [file]: 'orange' }, T0 - 60_000)
+  expect(warmest(`${root}/src`, true, T0)).toEqual({ level: 2, kind: 'write' })
+  ignite({ [BRANCH_ROW]: 'green' }, T0 + 100)
+  expect(warmest(file, false, T0 + 100).kind).toBe('commit')
+  expect(warmest(`${root}/b.md`, false, T0)).toEqual({ level: COLD, kind: 'write' })
+  douse()
+})
+
+test('a band starts at full strength however deep the file sits', () => {
+  const at = (depth: number) => treeSvg(g, 600, [{ depth, chevron: null, icon: 'file', ink: g.mute, chevronInk: g.mute, isDim: false }], [{ stops: [{ row: 0, depth, dir: false }], level: 0, kind: 'write' }])
+  for (const depth of [0, 5, 18]) expect(at(depth)).toMatch(/<rect x="[0-9]+" y="1" width="230"/)
+  expect(at(5)).not.toMatch(/id="(band|rim)" gradientUnits/)
+})
+
+test('reads, writes and commits each draw their branch in their own colour, and guides run to the last row', () => {
+  const rows = [0, 0, 0].map(() => ({ depth: 0, chevron: 'closed' as const, icon: 'folder' as const, ink: g.mute, chevronInk: g.mute, isDim: false }))
+  const stops = [{ row: 2, depth: 0, dir: true }]
+  const branch = (kind: 'read' | 'write' | 'commit') => treeSvg(g, 300, rows, [{ stops, level: 1, kind }])
+  expect([branch('read').includes(heatInk(g, 1, 'read')), branch('commit').includes(g.commit), branch('write').includes('url(#band)')]).toEqual([true, true, true])
+  expect(branch('read')).not.toContain('url(#band)')
+  expect(branch('write')).toContain('<mask id="holes" maskUnits="userSpaceOnUse" x="0" y="0" width="300" height="72">')
+})
+
+test('file icons carry a colour for their type, and plain files stay quiet', () => {
+  for (const glow of GLOWS) {
+    const inks = (['file-code', 'file-json', 'file-terminal', 'file-image', 'file-package', 'file-data'] as const).map(i => typeInk(glow, i))
+    expect(new Set(inks).size).toBe(6)
+    expect(typeInk(glow, 'file')).toBe(glow.mute)
+  }
+})
+
+test('desktop: outside git the last files sit in the header, and the search field keeps its text above its background', { timeoutMs: 20_000 }, async ($, on) => {
+  douse()
+  const clock = world(on, { ...WORLD(), tops: {} }, [])
+  const ui = await mountPane($, clock, root, 'desktop')
+  expect(await texts(ui)).toContain('no edits yet')
+  await $.tool.call({ tool: 'Edit', file_path: file, old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  const tree = JSON.stringify(await ui.drawn())
+  expect(tree.indexOf('"key":"trail"')).toBeGreaterThan(tree.indexOf('"key":"ring"'))
+  expect(tree).not.toContain('"key":"trail-bar"')
+  expect(tree).not.toContain('no edits yet')
+  const search = tree.slice(tree.indexOf('"key":"search-bar"'), tree.indexOf('"key":"search-icon-box"'))
+  expect(search.lastIndexOf('"position":"relative"')).toBeGreaterThan(search.lastIndexOf('"position":"absolute"'))
+  await ui.unmount()
+})
+
+test('desktop: the ring drawing carries no count, so a new count never replays its effects, and a hovered button explains itself by the search text', { timeoutMs: 20_000 }, async ($, on) => {
+  douse()
+  const clock = world(on, WORLD(), [])
+  const ui = await mountPane($, clock, root, 'desktop')
+  expect(drawn(drawings(await ui.drawn()), /files? changed/)).not.toContain('<text')
+  expect(drawings(await ui.drawn()).some(d => d.source.includes('>1</text>'))).toBe(true)
+  await ui.post({ over: true }, { in: 'button-refresh' })
+  await clock.settle()
+  const tree = JSON.stringify(await ui.drawn())
+  expect(tree.indexOf('reload tree and git')).toBeGreaterThan(tree.indexOf('"key":"search-bar"'))
+  expect(tree.indexOf('reload tree and git')).toBeLessThan(tree.indexOf('"key":"tree"'))
   await ui.unmount()
 })

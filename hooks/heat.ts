@@ -3,8 +3,8 @@ import { BRANCH_ROW } from './consts'
 import { ui } from './state'
 import { inside } from './tree'
 import { redraw } from './redraw'
+import type { Kind, Roll } from './glow'
 
-export type Kind = 'write' | 'read' | 'commit'
 type Touch = { at: number; kind: Kind }
 
 export const COLD = 4
@@ -18,7 +18,8 @@ const COOLS: Record<Kind, readonly number[]> = {
 const CHARGE = [3, 2, 1, 0.4, 0]
 const FULL = 12
 const DWELL_MS = 1_200
-export const TRAIL = 3
+const TRAIL = 3
+const MILESTONES = [10, 25, 50, 100]
 
 export const heat = {
   touches: new Map<string, Touch>(),
@@ -27,8 +28,10 @@ export const heat = {
   comboAt: 0,
   commitAt: 0,
   timer: null as Timer | null,
-  roll: { root: '', from: 0, to: 0, at: 0 },
+  milestoneAt: 0,
+  rolls: new Map<string, Roll>(),
   trail: [] as { id: string; at: number }[],
+  slots: { root: '', count: 0 },
   focus: null as { id: string; at: number; since: number } | null,
 }
 
@@ -45,6 +48,19 @@ export function levelAt(id: string, now: number): number {
 export function hottestIn(dir: string, now: number): number {
   let best = COLD
   for (const [id, t] of heat.touches) if (inside(dir, id)) best = Math.min(best, levelOf(t, now))
+  return best
+}
+
+export const byHeat = (a: { level: number; kind: Kind }, b: { level: number; kind: Kind }): number =>
+  Number(a.kind === 'read') - Number(b.kind === 'read') || a.level - b.level || Number(b.kind === 'write') - Number(a.kind === 'write')
+
+export function warmest(id: string, isDir: boolean, now: number): { level: number; kind: Kind } {
+  let best: { level: number; kind: Kind } = { level: COLD, kind: 'write' }
+  for (const [path, t] of heat.touches) {
+    if (isDir ? !inside(id, path) : path !== id) continue
+    const next = { level: levelOf(t, now), kind: t.kind }
+    if (next.level < COLD && (best.level === COLD || byHeat(next, best) < 0)) best = next
+  }
   return best
 }
 
@@ -99,7 +115,9 @@ export function ignite(tones: Record<string, string>, now: number, edits = 1): v
     if (next.kind !== 'read' || levelOf(next, now) < levelAt(id, now)) heat.touches.set(id, next)
   }
   if (!wrote) return
-  heat.combo = comboNow(now) + edits
+  const before = comboNow(now)
+  heat.combo = before + edits
+  if (MILESTONES.some(m => before < m && heat.combo >= m)) heat.milestoneAt = now
   heat.best = Math.max(heat.best, heat.combo)
   heat.comboAt = now
 }
@@ -135,10 +153,12 @@ export async function coolDown($: EngineInterface): Promise<void> {
   })
 }
 
-export function rolled(root: string, value: number, now: number): { from: number; to: number; at: number } {
-  if (heat.roll.root !== root) heat.roll = { root, from: value, to: value, at: 0 }
-  else if (heat.roll.to !== value) heat.roll = { root, from: heat.roll.to, to: value, at: now }
-  return heat.roll
+export function rolled(id: string, value: number, now: number): Roll {
+  const last = heat.rolls.get(id)
+  if (last?.to === value) return last
+  const next = last ? { from: last.to, to: value, at: now } : { from: value, to: value, at: 0 }
+  heat.rolls.set(id, next)
+  return next
 }
 
 export function douse(): void {
@@ -147,7 +167,10 @@ export function douse(): void {
   heat.best = 0
   heat.comboAt = 0
   heat.commitAt = 0
+  heat.milestoneAt = 0
+  heat.rolls.clear()
   heat.trail = []
+  heat.slots = { root: '', count: 0 }
   heat.focus = null
   heat.timer?.cancel()
   heat.timer = null
