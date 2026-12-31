@@ -1,6 +1,8 @@
 import type { On } from 'claude-code'
 import { type Engine, expect, test } from 'claude-code/testing'
+import { GLOWS } from '../hooks/glow'
 import { PHONE_FILES } from '../hooks/phone'
+import { emptyTree } from '../hooks/tree'
 import { type Ran, type World, has, kids, mountPane, paneProps, propsOf, world } from './world'
 
 const root = '/home/k/proj'
@@ -30,8 +32,8 @@ const typed = (node: unknown) => [...new Set(every(node, n => has(n, 'type')).ma
 const keyed = (node: unknown, key: string) => every(node, n => { const p = propsOf(n); return has(p, 'key') && p.key === key })[0]
 const groundOf = (node: unknown) => { const p = propsOf(node); return has(p, 'backgroundColor') ? p.backgroundColor : undefined }
 
-async function phone($: Engine, on: On, w: World) {
-  const clock = world(on, w, [] as Ran)
+async function phone($: Engine, on: On, w: World, ran: Ran = []) {
+  const clock = world(on, w, ran)
   await $.session.start({ cwd: root, surface: 'mobile', isInteractive: true })
   await clock.settle()
   const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'mobile', component: 'Pane', requestId: 'fuse-tree', props: paneProps(42) })
@@ -134,4 +136,45 @@ test('phone: joining a desktop session leaves the desktop drawing exactly as it 
   expect(JSON.stringify(await desk.drawn())).toBe(before)
   await ui.unmount()
   await desk.unmount()
+})
+
+test('phone: a session resumed with a saved tree still lists its changed files, and asks git for them once', { timeoutMs: 20_000 }, async ($, on) => {
+  const node = { id: `${root}/a.ts`, parent: root, name: 'a.ts', kind: 'file' as const, hidden: false, mtime: 1, size: 1, loaded: false }
+  const saved = { ...emptyTree(root), nodes: [node], top: root, branch: { head: 'main', upstream: '', ahead: 0, behind: 0 }, diff: { [root]: [0, 12] as [number, number] } }
+  on('state.get', (_$, e, next) => (e.key === 'tree' ? { value: { value: saved, version: 1 } } : e.key === 'root' ? { value: { value: { root, mode: 'cwd', pin: '', warned: '' }, version: 1 } } : next(e)) as never)
+  const ran: Ran = []
+  const { ui, clock } = await phone($, on, WORLD(), ran)
+  await clock.settle()
+  const tree = await ui.drawn()
+  expect(said(keyed(tree, 'phone-state')).trim()).toContain('6 files changed')
+  expect(said(keyed(tree, `phone-file-${root}/a.ts`))).toContain('+12')
+  const asked = ran.filter(a => a.includes('status')).length
+  await ui.redraw()
+  await clock.settle()
+  expect(ran.filter(a => a.includes('status')).length).toBe(asked)
+  await ui.unmount()
+})
+
+const channel = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+const light = (hex: string) => [1, 3, 5].reduce((sum, i, k) => sum + channel(parseInt(hex.slice(i, i + 2), 16) / 255) * ([0.2126, 0.7152, 0.0722][k] ?? 0), 0)
+const contrast = (a: string, b: string) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05)
+
+function pairs(node: unknown, ground: string, out: { ink: string; ground: string; says: string }[] = []) {
+  const p = propsOf(node)
+  const mine = has(p, 'backgroundColor') && typeof p.backgroundColor === 'string' ? p.backgroundColor : ground
+  if (has(node, 'type') && node.type === 'Text' && has(p, 'color') && typeof p.color === 'string') out.push({ ink: p.color, ground: mine, says: said(node) })
+  for (const c of kids(node)) pairs(c, mine, out)
+  return out
+}
+
+for (const { name } of GLOWS) test(`phone: every word stays readable on its row in ${name}`, { timeoutMs: 20_000, options: { theme: name } }, async ($, on) => {
+  const { ui, clock } = await phone($, on, WORLD())
+  for (const f of ['a.ts', 'gone.ts', 'src/deep.ts']) await edit($, f)
+  for (const wait of [100, 10_000, 40_000]) {
+    await clock.advance(wait)
+    await clock.settle()
+    const weak = pairs(await ui.drawn(), '#000000').filter(x => contrast(x.ink, x.ground) < (x.says === '●' ? 3 : 4.5) && x.says.trim())
+    expect(weak).toEqual([])
+  }
+  await ui.unmount()
 })
