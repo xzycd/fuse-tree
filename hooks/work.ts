@@ -123,6 +123,10 @@ export async function noteWork($: EngineInterface, paths: string[], write: boole
   if (!working.mainBusy) void considerWork($)
 }
 
+export function noteFiles($: EngineInterface, files: string[], write: boolean, agent = false): Promise<void> {
+  return noteWork($, files.map(posix).filter(isAbsolute).map(dirname), write, agent)
+}
+
 export async function considerWork($: EngineInterface): Promise<void> {
   if (!settings.followWork || workDeciding) return
   workDeciding = true

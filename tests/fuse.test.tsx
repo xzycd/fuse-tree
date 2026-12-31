@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { BRANCH_ROW } from '../hooks/consts'
 import { GLOWS, heatInk, soft } from '../hooks/glow'
 import { COLD, chargeAt, comboNow, douse, heat, hottestIn, ignite, latestWrite, levelAt } from '../hooks/heat'
-import { type World, has, kids, mountPane, propsOf, texts, world } from './world'
+import { type Ran, type World, has, kids, mountPane, propsOf, texts, world } from './world'
 
 const T0 = 1_800_000_000_000
 const root = '/home/k/proj'
@@ -118,3 +118,22 @@ for (const [option, hud, accent] of [['match', 'ice', '#3da9ff'], ['match', unde
     expect(drawn(drawings(await ui.drawn()), /lines added/)).toContain(accent)
     await ui.unmount()
   })
+
+test('desktop: an edit reads git once and scans no folder it already dated', { timeoutMs: 20_000, options: { column: 'date' } }, async ($, on) => {
+  douse()
+  const ran: Ran = []
+  const clock = world(on, WORLD(), ran)
+  const ui = await mountPane($, clock, root, 'desktop')
+  const edit = async (path: string) => {
+    await $.tool.call({ tool: 'Edit', file_path: path, old_string: 'a', new_string: 'b' })
+    await clock.advance(300)
+    await clock.settle()
+  }
+  await edit(file)
+  const from = ran.length
+  await edit(file)
+  await edit(`${root}/src/c.ts`)
+  const kinds = ran.slice(from).map(a => (a[0] === 'git' ? a.find(x => ['status', 'diff', 'rev-parse'].includes(x)) : a[0]))
+  expect(kinds).toEqual(['status', 'diff', 'status', 'diff'])
+  await ui.unmount()
+})
