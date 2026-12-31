@@ -2,14 +2,40 @@
 
 A file tree for Claude Code that shows where Claude is working and otherwise stays where you put it.
 
+![The pane in three colour sets: ember, ice and violet](docs/panes.png)
+
 - The last three files Claude changed keep fixed rows at the top. Click one to find it in the tree.
-- A file Claude just wrote burns white, then cools over ten minutes. Files it only read glow for about a minute. Files with uncommitted changes keep a faint glow on their names.
+- A file Claude just wrote burns white on a lit row, then cools over ten minutes.
 - When Claude works inside a closed folder, the folder glows and stays closed. Set `Follow Claude` to `on` if you want folders to open and the tree to scroll along.
-- A spark runs down the branch to the file being edited. It stays on a file for at least 1.2 seconds, so quick edits across several files don't make it flicker.
+- The big number is lines added since the last commit. The number in the ring is how many files changed. Outside a git repo the ring counts files Claude touched, and the last three files sit beside it.
 - Edits less than 45 seconds apart chain into a badge (×2, ×3, …), and the ring charges while the chain lasts.
-- The big number is lines added since the last commit. The number in the ring is how many files changed.
-- A commit sends a wave out of the ring and lets the heat out.
-- The small bars on a row show how big its change is next to the biggest one in view.
+
+## What the colours mean
+
+Each colour set picks its own shades, but the jobs stay the same.
+
+| Colour | Job |
+|---|---|
+| The set's own colour, with a glow | Claude wrote this. White is seconds old. |
+| Muted name on a dotted branch | Claude read this in the last minute |
+| Mint, sky or lilac | Committed, and commits not pushed yet (↑) |
+| Lime, lemon or green | Lines added, new files |
+| Rose or pink | Lines removed, deleted files |
+| Orange | Needs you: conflicts, commits to pull (↓), failed commands |
+
+File icons have a quieter tint by type: blue for code, amber for JSON and config, green for shell scripts, teal for data, purple for media, rust for packages and archives. The tint fades when it would look too much like the set's own colour.
+
+The five squares on a row show how big its change is next to the biggest one in view, split between added and removed.
+
+## What moves
+
+Everything below plays once when it happens, then stops. Nothing loops.
+
+- A spark runs down the branch to the file being edited. It stays on a file for at least 1.2 seconds, so quick edits across several files don't make it flicker.
+- New ticks on the ring light up one after another, and the squares on the edited row fill in with a short white peak.
+- The line count rolls to its new value, last digit first.
+- A chain that reaches 10, 25, 50 or 100 edits sends a white lap around the ring.
+- A commit sends two rings out, sweeps a line under the header and ticks off the files it took.
 
 ## Install
 
@@ -27,13 +53,13 @@ The glow draws in the desktop app. The terminal gets the plainer tree this mod s
 
 Measured with `claude plugin test` on 31 December 2026: 20 edits in a repo with two folders of 120 files, on the desktop surface, with ten chat messages on screen and the tree set to follow Claude.
 
-| | filetree 0.15.4 | fuse-tree 0.2.0 |
+| | filetree 0.15.4 | fuse-tree 0.3.0 |
 |---|---|---|
-| Time per edit | 68 ms | 22 ms |
+| Time per edit | 62 ms | 20 ms |
 | Pane redraws per edit | 3 | 1.25 |
 | Chat messages rechecked per edit | 20 | 0 |
 | Processes started per edit | 4.15 | 2 |
-| Size of one drawing | 194 KB for 48 rows | 114 KB for 123 rows |
+| Size of one drawing | 194 KB for 48 rows | 102 KB for 123 rows |
 | Click sandboxes in the pane | 65 | 9 |
 | File checks in two idle minutes | 240 | 48 |
 
