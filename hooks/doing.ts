@@ -17,6 +17,7 @@ export async function startWork($: EngineInterface): Promise<void> {
   if (mine !== turn || !working.mainBusy) return
   working.doing = { word: '', at: now, seen: now, held: 0 }
   heat.isBusy = true
+  heat.busyAt = now
   if (ui.nativeScroll) redraw($)
 }
 

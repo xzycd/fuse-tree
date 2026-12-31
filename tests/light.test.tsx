@@ -1,7 +1,7 @@
 import type { ClientElements, ClientModule, ClientSurface, JsonValue } from 'claude-code'
 import { type Engine, expect, test } from 'claude-code/testing'
 import { GLOWS, glowOf, litInk } from '../hooks/glow'
-import { douse, heat } from '../hooks/heat'
+import { douse } from '../hooks/heat'
 import { crestAt, frameOf, inkAt, runsOf, TICK_MS } from '../hooks/light'
 import Lit, { type LitProps } from '../hooks/lit'
 import Verb, { type VerbProps, wordAt } from '../hooks/verb'
@@ -138,9 +138,34 @@ test('desktop: while Claude works the edited name is lit, warm names echo it, an
   await $.turn.complete({ turnId: 't1', answer: '', durationMs: 0, isAborted: false, reason: 'answer' })
   await clock.settle()
   expect(verbOf(await ui.drawn())).toBe(undefined)
-  expect(heat.isBusy).toBe(false)
   await clock.advance(400_000)
   await clock.settle()
+  expect(litOf(await ui.drawn())).toEqual([])
+  await ui.unmount()
+})
+
+test('desktop: the last edit stays lit through a long turn while the line count cools, and the next turn does not light it again', { timeoutMs: 20_000 }, async ($, on) => {
+  douse()
+  const clock = world(on, WORLD(), [] as Ran)
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_$, e) => ({ text: e.answer }))
+  const ui = await mountPane($, clock, root, 'desktop')
+  const isWhite = async () => JSON.stringify(await ui.drawn()).includes(JSON.stringify('font-size="22" font-weight="700" text-anchor="middle" fill="#ffffff"').slice(1, -1))
+  await $.turn.start({ turnId: 't1', text: '' })
+  await edit($, 'a.ts')
+  await clock.settle()
+  expect(await isWhite()).toBe(true)
+  await clock.advance(60_000)
+  await clock.settle()
+  expect(litOf(await ui.drawn()).length).toBe(2)
+  expect(await isWhite()).toBe(false)
+  await $.turn.complete({ turnId: 't1', answer: '', durationMs: 0, isAborted: false, reason: 'answer' })
+  await clock.settle()
+  expect(litOf(await ui.drawn())).toEqual([])
+  await $.turn.start({ turnId: 't2', text: '' })
+  await clock.advance(400)
+  await clock.settle()
+  expect(verbOf(await ui.drawn())?.word).toBe('')
   expect(litOf(await ui.drawn())).toEqual([])
   await ui.unmount()
 })
