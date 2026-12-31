@@ -4,6 +4,7 @@ import { inside, relative } from './tree'
 import type { FileTree } from '../types'
 import { marking } from './state'
 import { rowsOf } from './order'
+import { redraw } from './redraw'
 
 const MARK_LIMIT = 100
 const MARKS_FULL = `at most ${MARK_LIMIT} marks; press "${MARK_LIMIT} marked" in the footer to clear them`
@@ -50,7 +51,7 @@ export function addMarks($: EngineInterface, ids: string[]): void {
   const room = Math.max(0, MARK_LIMIT - marking.marks.length)
   if (fresh.length > room) $.ui.toast(MARKS_FULL)
   marking.marks = [...marking.marks, ...fresh.slice(0, room)]
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export async function markRange($: EngineInterface, id: string): Promise<void> {

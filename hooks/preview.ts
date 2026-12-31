@@ -10,6 +10,7 @@ import { get, patch } from './store'
 import { tmuxCommand, words, LINUX_LAUNCH } from './open'
 import type { FileTree } from '../types'
 import { editorHost, openInHerdr, openFile } from './editor'
+import { redraw } from './redraw'
 
 export type Preview = { path: string; text: string; note: string; diff?: DiffLine[]; page?: number; first?: number }
 const PREVIEW_CHARS = 90_000
@@ -163,7 +164,7 @@ export function scrollSplit($: EngineInterface, to: number): void {
   const top = Math.max(0, Math.min(last, to))
   if (top === previewing.peekTop) return
   previewing.peekTop = top
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export function peekTarget(t: FileTree): string {
@@ -247,7 +248,7 @@ export function turnPage($: EngineInterface, by: number): boolean {
   const next = Math.max(1, Math.min(previewing.docCounts.get(previewing.peekPath) ?? now + 1, now + by))
   if (next !== now) {
     previewing.docPages.set(previewing.peekPath, next)
-    void $.ui.invalidate('ui.render')
+    redraw($)
   }
   return true
 }

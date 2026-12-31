@@ -14,6 +14,7 @@ import { formatLoc } from './loc'
 import type { ZoneProps } from './zone'
 import { PANE } from './consts'
 import type { RowsProps } from './rows'
+import { redraw } from './redraw'
 
 export function mapPane($: EngineInterface, c: Look & Layout & Columns, anchor: string): { content: RenderElement; status: string } {
   const { e, t, Box, Text, Client, Image, theme, light, mutedText, rowColors } = c
@@ -100,7 +101,7 @@ export function mapPane($: EngineInterface, c: Look & Layout & Columns, anchor: 
       $.clock.after(300, () => void $.ui.blit({ requestId: PANE, key: 'treemap-image', source: { png: mapping.mapImage?.png ?? '' } }).then(r => {
         if (r.deny && /alt/i.test(r.deny)) {
           machine.imageDenied = true
-          $.ui.invalidate('ui.render')
+          redraw($)
         }
         if (r.deny) machine.imageChecked = false
       }))

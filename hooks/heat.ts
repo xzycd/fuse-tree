@@ -2,6 +2,7 @@ import type { EngineInterface, Timer } from 'claude-code'
 import { BRANCH_ROW } from './consts'
 import { ui } from './state'
 import { inside } from './tree'
+import { redraw } from './redraw'
 
 export type Kind = 'write' | 'read' | 'commit'
 type Touch = { at: number; kind: Kind }
@@ -96,7 +97,7 @@ export async function coolDown($: EngineInterface): Promise<void> {
   if (next === Infinity) return
   heat.timer = $.clock.after(Math.max(50, next - now), () => {
     heat.timer = null
-    void $.ui.invalidate('ui.render')
+    redraw($)
     void coolDown($)
   })
 }

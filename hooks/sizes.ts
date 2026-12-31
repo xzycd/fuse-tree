@@ -6,6 +6,7 @@ import { metrics } from './state'
 import { patch, get } from './store'
 import { sumDirs, locArgv, scanFrom, parseLocIn, scanned } from './loc'
 import type { FileNode } from '../types'
+import { redraw } from './redraw'
 
 const SIZE_TIMEOUT_MS = 15_000
 const SIZE_JOBS = 2
@@ -98,7 +99,7 @@ function pumpLoc($: EngineInterface): void {
       if (epoch !== epochOf(dir)) return
       if (deep && !metrics.locCache.has(dir)) metrics.locCache.set(dir, -1)
       metrics.locListed.add(dir)
-      void $.ui.invalidate('ui.render')
+      redraw($)
     }
     void (async () => {
       if ((await osName($)) === 'win32') return giveUp()
@@ -108,7 +109,7 @@ function pumpLoc($: EngineInterface): void {
       if (epoch !== epochOf(dir)) return
       takeLoc(parseLocIn(run.stdout, dir), dir, deep)
       metrics.locTries.delete(key)
-      void $.ui.invalidate('ui.render')
+      redraw($)
     })()
       .catch(() => {
         if (epoch !== epochOf(dir)) return
@@ -125,7 +126,7 @@ function pumpLoc($: EngineInterface): void {
         locActive -= 1
         if (epoch !== epochOf(dir)) {
           if (!(deep ? metrics.locCache.has(dir) : metrics.locListed.has(dir)) && !metrics.locQueue.some(([d, k]) => d === dir && k === deep)) metrics.locQueue.push([dir, deep])
-          void $.ui.invalidate('ui.render')
+          redraw($)
         }
         pumpLoc($)
       })
@@ -170,7 +171,7 @@ function pumpCounts($: EngineInterface): void {
       })
       .finally(() => {
         metrics.counting.delete(dir)
-        void $.ui.invalidate('ui.render')
+        redraw($)
         pumpCounts($)
       })
   }
@@ -242,7 +243,7 @@ function pumpTimes($: EngineInterface): void {
       if (epoch !== epochOf(dir)) return
       for (const [d, ms] of found) metrics.dirTimes.set(d, [0, ms])
       metrics.timeTries.delete(dir)
-      void $.ui.invalidate('ui.render')
+      redraw($)
     })()
       .catch(() => {
         if (epoch !== epochOf(dir)) return
@@ -253,14 +254,14 @@ function pumpTimes($: EngineInterface): void {
           return
         }
         metrics.timeFailed.add(dir)
-        void $.ui.invalidate('ui.render')
+        redraw($)
       })
       .finally(() => {
         timeActive -= 1
         metrics.timing.delete(dir)
         if (epoch !== epochOf(dir)) {
           if (!metrics.dirTimes.has(dir) && !metrics.timeQueue.some(([d]) => d === dir)) metrics.timeQueue.push([dir, 0])
-          void $.ui.invalidate('ui.render')
+          redraw($)
         }
         pumpTimes($)
       })

@@ -10,6 +10,7 @@ import { shortPath } from './util'
 import { pictureKind, picture, fitCells, pngOf } from './peek'
 import { mapPane } from './mappane'
 import type { RowsProps } from './rows'
+import { redraw } from './redraw'
 
 const IMAGE_BYTES = 2_097_152
 
@@ -78,7 +79,7 @@ export async function peekPane($: EngineInterface, c: Look & Layout & Columns) {
             previewing.peeked = p
             previewing.peekTop = 0
           }
-          void $.ui.invalidate('ui.render')
+          redraw($)
         }, () => {
           if (previewing.docReading === want) previewing.docReading = ''
         }))

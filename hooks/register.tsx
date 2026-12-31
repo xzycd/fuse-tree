@@ -18,7 +18,7 @@ import { readConfig, isButtonKey, syncAgeTick } from './buttons'
 import { watchTree, sinceNow } from './listing'
 import { type Job, gitChanged, headOf, type Pending, startGit, finishGit, failAll, bashOutputOf, outcomes, proven, sync, settleBackground } from './gitstate'
 import { scheduleScan, touched, reveal } from './activity'
-import { bootRoot, openTree, followCwd, settleRoot, applyStart } from './root'
+import { bootRoot, openTree, followCwd, readRoot, settleRoot, applyStart } from './root'
 import { picks } from './select'
 import { grepOn } from './grep'
 import { scrollSplit, scrollPreview } from './preview'
@@ -26,6 +26,7 @@ import { readOptions } from './options'
 import { onMessage } from './messages'
 import { renderPane } from './pane'
 import { douse } from './heat'
+import { redraw } from './redraw'
 
 const PANE = 'fuse-tree'
 const TREE = { plugin: 'fuse-tree', key: 'tree' } as const
@@ -289,7 +290,7 @@ export const register: Register = (on, options: FuseOptions) => {
     }
     if (grepOn(t) && grep.rows.length) {
       grep.sel = Math.max(0, Math.min(grep.rows.length - 1, grep.sel + Math.sign(e.by) * Math.max(3, Math.abs(e.by))))
-      void $.ui.invalidate('ui.render')
+      redraw($)
       const row = grep.rows[grep.sel]
       if (row) await patch($, () => ({ selected: row.path }))
       return {}
@@ -334,6 +335,7 @@ export const register: Register = (on, options: FuseOptions) => {
     const narrow = e.component === 'AssistantMessage' && e.surface === 'terminal' ? narrowEmoji(e.props.text) : null
     const drawn = await next(narrow !== null && e.component === 'AssistantMessage' && narrow !== e.props.text ? { ...e, props: { ...e.props, text: narrow } } : e)
     if (e.component !== 'AssistantMessage' || e.props.isSummary || (e.surface !== 'terminal' && e.surface !== 'desktop') || !fileRefs(e.props.text).length) return drawn
+    await readRoot($)
     const t = await get($)
     if (!t.root) return drawn
     const refs = await refsIn($, e.props.text, t.root, await cwdOf($))

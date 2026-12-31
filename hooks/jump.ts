@@ -5,6 +5,7 @@ import { get } from './store'
 import { indexPaths } from './search'
 import { focusPane, shortPath, cwdOf } from './util'
 import { reroot } from './root'
+import { redraw } from './redraw'
 
 type Visit = { n: number; at: number }
 type Candidate = { path: string; score: number }
@@ -132,7 +133,7 @@ async function jumpRefresh($: EngineInterface): Promise<void> {
   zjump.rows = ranked.filter((_, k) => there[k]).slice(0, typed ? undefined : JUMP_RECENT)
   zjump.when = Object.fromEntries(Object.entries(seen).map(([p, v]) => [posix(p), v.at]))
   zjump.sel = Math.min(zjump.sel, Math.max(0, zjump.rows.length - 1))
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 async function forgetVisits($: EngineInterface, dirs: string[]): Promise<void> {
@@ -170,7 +171,7 @@ export function jumpClose($: EngineInterface, refocus = false): void {
   zjump.query = ''
   zjump.rows = []
   zjump.seq += 1
-  void $.ui.invalidate('ui.render')
+  redraw($)
   if (refocus) $.clock.after(50, async () => focusPane($, (await get($)).root, 'hk-tree'))
 }
 
@@ -205,7 +206,7 @@ export async function jumpKey($: EngineInterface, key: string): Promise<void> {
     if (dir) await jumpTo($, dir)
   } else if (key === 'up' || key === 'down') {
     zjump.sel = Math.max(0, Math.min(zjump.rows.length - 1, zjump.sel + (key === 'up' ? -1 : 1)))
-    void $.ui.invalidate('ui.render')
+    redraw($)
   } else if (key === 'backspace' || key === 'delete') {
     zjump.query = zjump.query.slice(0, -1)
     zjump.sel = 0

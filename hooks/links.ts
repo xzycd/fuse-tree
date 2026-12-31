@@ -4,6 +4,7 @@ import { isAbsolute, join, dirname, inside, posix } from './tree'
 import { linking } from './state'
 import { get } from './store'
 import { realOf } from './listing'
+import { redraw } from './redraw'
 
 export type LinkState = { kind: 'ok' | 'outside' | 'broken' | 'circular'; target: string }
 
@@ -50,7 +51,7 @@ export async function classifyLink($: EngineInterface, id: string): Promise<void
   }
   if (linking.linkStates.get(id) !== null) return
   linking.linkStates.set(id, state)
-  void $.ui.invalidate('ui.render')
+  redraw($)
 }
 
 export function linkNote(state: LinkState | null | undefined): string {

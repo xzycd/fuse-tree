@@ -92,6 +92,7 @@ declare module 'claude-code' {
       root: RootState
       theme: Theme
       activity: Activity[]
+      frame: number
       visits: Record<string, { n: number; at: number }>
     }
   }
