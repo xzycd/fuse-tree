@@ -1,5 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import type { Footer } from './footer'
+import type { Toolbar } from './toolbar'
 
 import type { Look } from './look'
 import type { Columns } from './columns'
@@ -17,8 +18,8 @@ const FIELD_PX = 28
 const CAP_PX = 9
 const FIELD = [['left', `M9 0H7a7 7 0 0 0-7 7v14a7 7 0 0 0 7 7h2z`], ['right', `M0 0h2a7 7 0 0 1 7 7v14a7 7 0 0 1-7 7H0z`]] as const
 
-export function searchBar($: EngineInterface, c: Look & Columns & Footer) {
-  const { e, t, unicode, Box, Text, Button, Input, Svg, desk, theme, accentInk, mutedText, mutedInk, searchBg, toggle, scopeChip, onQuery, park } = c
+export function searchBar($: EngineInterface, c: Look & Columns & Toolbar & Footer) {
+  const { e, t, unicode, Box, Text, Button, Input, Svg, desk, theme, accentInk, mutedText, mutedInk, searchBg, toggle, scopeChip, onQuery, park, tipText } = c
   const gotoGlyph = settings.glyphSetting === 'text' ? 'goto' : unicode ? '■' : '\u{e5ff}'
   const pathField = (submitLabel?: string) => <>
     <Box key="goto-up-box" height={0} overflow="hidden"><Button key="goto-up" plain label="up" onPress={() => void gotoKey($, 'up')} /></Box>
@@ -59,6 +60,11 @@ export function searchBar($: EngineInterface, c: Look & Columns & Footer) {
             </Box>
           ) : null}
         </Box>
+        {tipText ? (
+          <Box key="tip" position="absolute" top={0} bottom={0} right={1} flexDirection="row" alignItems="center" paddingLeft={1} backgroundColor={DESK.field}>
+            <Text {...mutedText} size="footnote">{tipText}</Text>
+          </Box>
+        ) : null}
       </Box>
     ) : (
       <Box flexDirection="row" width={e.props.bodyColumns} backgroundColor={searchBg}>

@@ -171,7 +171,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
   const path = new Map<string, { level: number; kind: Kind }>()
   for (const f of fuses) for (const s of f.stops) {
     const id = deskParts[s.row]?.n.id
-    if (id && f.level < (path.get(id)?.level ?? COLD)) path.set(id, f)
+    if (id && !path.has(id)) path.set(id, f)
   }
   const linesOf = (id: string) => (t.diff[id] ?? [0, 0]).reduce((sum, x) => sum + x, 0)
   const most = Math.max(1, ...deskParts.map(p => (p.n.kind === 'dir' && p.r.open ? 0 : linesOf(p.n.id))))
@@ -204,7 +204,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
   }
   const glowing = settings.shimmerOn ? rows.filter(r => r.kind === 'write' && haloInk(g, r.level) && !(r.isDir && r.p.r.open)).sort((a, b) => a.level - b.level).slice(0, GLOW_ROWS).sort((a, b) => a.k - b.k) : []
   const halo = (key: string, blur: number) => {
-    const lit = glowing.map(r => ({ ...r, ink: haloInk(g, r.level) ?? g.accent }))
+    const lit = glowing.map(r => ({ ...r, ink: haloInk(g, r.level, key === 'halo-near') ?? g.accent }))
     if (!lit.length) return null
     const rest = rows.length - 1 - (lit[lit.length - 1]?.k ?? 0)
     return (
@@ -231,6 +231,8 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
     const added = widths['+'] && r.p.cells['+'] ? t.diff[r.p.n.id]?.[0] ?? 0 : 0
     const removed = widths['-'] && r.p.cells['-'] ? t.diff[r.p.n.id]?.[1] ?? 0 : 0
     const share = r.lines && (widths['+'] || widths['-']) ? Math.log1p(r.lines) / Math.log1p(most) : 0
+    const isEdited = r.level === 0 && r.kind === 'write'
+    const meter = settings.shimmerOn && (r.lines || r.level < COLD) ? rolled(`meter ${r.p.n.id}`, cellsOf(added, removed, share).lit, now) : null
     return {
       added,
       removed,
@@ -241,7 +243,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
       labelInk: r.isDir ? DESK.soft : DESK_GIT[r.p.status] ?? DESK.urgent,
       level: r.kind === 'write' ? r.level : COLD,
       isBanned: r.p.isIgnored,
-      ...(settings.shimmerOn && r.level === 0 && r.kind === 'write' ? { meter: rolled(`meter ${r.p.n.id}`, cellsOf(added, removed, share).lit, now) } : {}),
+      ...(meter && isEdited ? { meter } : {}),
     }
   }), Boolean(t.top) && Boolean(widths['+'] || widths['-']), now)
   const wide = Math.min(1200, Math.ceil(e.props.bodyColumns * PX_PER_COL * 1.2))

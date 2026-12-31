@@ -40,7 +40,7 @@ export function toolbarOf(c: Look & Layout) {
   const buttons = settings.glyphSetting === 'text' && e.props.bodyColumns - wordWidth >= 8 ? wordButtons : plainButtons
   const rootGlyph = unicode ? '■' : t.top === t.root ? '\u{f02a2}' : '\u{e5fe}'
   const header = t.top ? [t.top.split('/').pop() ?? t.top, t.prefix.replace(/\/$/, '')].filter(Boolean).join('/') : t.root.split('/').pop() || t.root
-  const toolRoom = e.props.bodyColumns - header.length - 4
+  const toolRoom = e.props.bodyColumns - header.length - (desk && !t.top ? 11 : 4)
   const toolWidth = (list: typeof buttons, gap: number) => list.reduce((w, b) => w + (desk ? DESK_ICON_COLS : [...b.label].length), 0) + gap * Math.max(0, list.length - 1) + 1
   let toolButtons = buttons
   for (const drop of ['autocollapse', 'touched', 'size', 'collapse', 'refresh']) {

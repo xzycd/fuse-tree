@@ -31,7 +31,7 @@ export const heat = {
   milestoneAt: 0,
   rolls: new Map<string, Roll>(),
   trail: [] as { id: string; at: number }[],
-  slots: 0,
+  slots: { root: '', count: 0 },
   focus: null as { id: string; at: number; since: number } | null,
 }
 
@@ -51,12 +51,15 @@ export function hottestIn(dir: string, now: number): number {
   return best
 }
 
+export const byHeat = (a: { level: number; kind: Kind }, b: { level: number; kind: Kind }): number =>
+  Number(a.kind === 'read') - Number(b.kind === 'read') || a.level - b.level || Number(b.kind === 'write') - Number(a.kind === 'write')
+
 export function warmest(id: string, isDir: boolean, now: number): { level: number; kind: Kind } {
   let best: { level: number; kind: Kind } = { level: COLD, kind: 'write' }
   for (const [path, t] of heat.touches) {
     if (isDir ? !inside(id, path) : path !== id) continue
-    const level = levelOf(t, now)
-    if (level < best.level || (level === best.level && t.kind === 'write')) best = { level, kind: t.kind }
+    const next = { level: levelOf(t, now), kind: t.kind }
+    if (next.level < COLD && (best.level === COLD || byHeat(next, best) < 0)) best = next
   }
   return best
 }
@@ -167,7 +170,7 @@ export function douse(): void {
   heat.milestoneAt = 0
   heat.rolls.clear()
   heat.trail = []
-  heat.slots = 0
+  heat.slots = { root: '', count: 0 }
   heat.focus = null
   heat.timer?.cancel()
   heat.timer = null

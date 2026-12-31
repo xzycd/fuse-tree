@@ -1,5 +1,5 @@
 import type { Row } from './tree'
-import { COLD, focusAt, heat, levelAt } from './heat'
+import { byHeat, COLD, focusAt, heat, levelAt } from './heat'
 import type { Kind, Stop } from './glow'
 import { ancestorsOf, inside } from './tree'
 
@@ -14,7 +14,7 @@ export function fusesOf(root: string, rows: readonly Row[], now: number, canSpar
     .filter(([id]) => inside(root, id))
     .map(([id, t]) => ({ id, level: levelAt(id, now), at: t.at, kind: t.kind }))
     .filter(t => t.level < COLD)
-    .sort((a, b) => a.level - b.level || Number(a.kind === 'read') - Number(b.kind === 'read') || b.at - a.at)
+    .sort((a, b) => byHeat(a, b) || b.at - a.at)
   const live = canSpark ? focusAt(root, now) : null
   let spark: Fuse | null = null
   for (const t of hot) {

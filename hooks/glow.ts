@@ -51,11 +51,21 @@ const HUES: Partial<Record<IconName, string>> = {
   'file-git': '#e07a5f',
 }
 
-export const typeInk = (g: Glow, icon: IconName): string => mix(HUES[icon] ?? g.mute, g.mute, 0.25)
+function hueOf(hex: string): number {
+  const [r = 0, g = 0, b = 0] = channels(hex)
+  return (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI
+}
+
+const hueGap = (a: string, b: string) => Math.abs(((hueOf(a) - hueOf(b) + 540) % 360) - 180)
+
+export const typeInk = (g: Glow, icon: IconName): string => {
+  const hue = HUES[icon]
+  return hue ? mix(hue, g.mute, g.name !== 'mono' && hueGap(hue, g.accent) < 25 ? 0.6 : 0.25) : g.mute
+}
 
 export const emberInk = (g: Glow): string => mix(g.text, g.head, 0.35)
 
-export const haloInk = (g: Glow, level: number): string | null => [g.accent, mix(g.accent, g.deep, 0.4)][level] ?? null
+export const haloInk = (g: Glow, level: number, isNear = false): string | null => [g.accent, isNear ? mix(g.accent, g.head, 0.5) : g.accent][level] ?? null
 
 const fade = (g: Glow, tone: string, level: number): string => mix(tone, g.mute, [0, 0, 0.25][level] ?? 0.5)
 
@@ -76,8 +86,9 @@ const svg = (w: number, h: number, defs: string, css: string, body: string) =>
   `<svg xmlns="${NS}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMinYMin slice">${defs || css ? `<defs>${defs}${css ? `<style>${css}${CALM}</style>` : ''}</defs>` : ''}${body}</svg>`
 
 const BAND_END = 280
-const bandDefs = (g: Glow) => `<linearGradient id="band" gradientUnits="userSpaceOnUse" x1="0" x2="${BAND_END}"><stop offset="0" stop-color="${g.accent}" stop-opacity=".42"/><stop offset=".45" stop-color="${g.accent}" stop-opacity=".12"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></linearGradient><linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" x2="${BAND_END * 0.6}"><stop offset="0" stop-color="${g.head}" stop-opacity=".5"/><stop offset="1" stop-color="${g.head}" stop-opacity="0"/></linearGradient>`
-const band = (x: number, row: number, level: number) => (level <= 2 ? `<g opacity="${[1, 0.55, 0.25][level]}"><rect x="${x}" y="${row * ROW_PX + 1}" width="${BAND_END - x}" height="${ROW_PX - 2}" rx="5" fill="url(#band)"/>${level ? '' : `<rect x="${x + 0.5}" y="${row * ROW_PX + 1.5}" width="${BAND_END - x}" height="${ROW_PX - 3}" rx="4.5" fill="none" stroke="url(#rim)"/>`}</g>` : '')
+const BAND_PX = 230
+const bandDefs = (g: Glow) => `<linearGradient id="band"><stop offset="0" stop-color="${g.accent}" stop-opacity=".42"/><stop offset=".45" stop-color="${g.accent}" stop-opacity=".12"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></linearGradient><linearGradient id="rim" x2=".6"><stop offset="0" stop-color="${g.head}" stop-opacity=".5"/><stop offset="1" stop-color="${g.head}" stop-opacity="0"/></linearGradient>`
+const band = (x: number, row: number, level: number) => (level <= 2 ? `<g opacity="${[1, 0.55, 0.25][level]}"><rect x="${x}" y="${row * ROW_PX + 1}" width="${BAND_PX}" height="${ROW_PX - 2}" rx="5" fill="url(#band)"/>${level ? '' : `<rect x="${x + 0.5}" y="${row * ROW_PX + 1.5}" width="${BAND_PX - 1}" height="${ROW_PX - 3}" rx="4.5" fill="none" stroke="url(#rim)"/>`}</g>` : '')
 
 export const laneX = (depth: number) => GUT_PX + depth * STEP_PX + STEP_PX / 2
 const rowY = (row: number) => row * ROW_PX + ROW_PX / 2
@@ -125,7 +136,7 @@ export type Wire = { stops: readonly Stop[]; level: number; kind: Kind }
 
 export function treeSvg(g: Glow, width: number, rows: readonly Node[], wires: readonly Wire[]): string {
   const h = Math.max(1, rows.length * ROW_PX)
-  const order = [...wires].sort((a, b) => b.level - a.level)
+  const order = [...wires].sort((a, b) => Number(b.kind === 'read') - Number(a.kind === 'read') || b.level - a.level)
   const bands = order.map(w => {
     const last = w.stops[w.stops.length - 1]
     return last && w.kind === 'write' ? band(laneX(last.depth) + 6, last.row, w.level) : ''
@@ -166,7 +177,7 @@ const CHAR_PX = 6.7
 const SEGS = 5
 const CELL_PX = 5
 const METER_PX = SEGS * CELL_PX - 1
-const GIT_SLOTS = [42, 35, 36, 35, 16] as const
+const GIT_SLOTS = [42, 35, 36, 49, 16] as const
 
 export type Roll = { from: number; to: number; at: number }
 
@@ -278,7 +289,7 @@ const RING_X = CORE - 8 - RING_R - 2.5
 
 export const litTicks = (charge: number): number => (charge > 0 ? Math.max(1, Math.round(charge * TICKS)) : 0)
 
-export function reactorSvg(g: Glow, o: { count: number; charge: number; ring: Roll; wroteAt: number; commitAt: number; lapAt: number; now: number }): string {
+export function reactorSvg(g: Glow, o: { charge: number; ring: Roll; wroteAt: number; commitAt: number; lapAt: number; now: number }): string {
   const lit = litTicks(o.charge)
   const spin = `transform="rotate(-90 ${CORE} ${CORE})"`
   const arc = (r: number, dash: string, color: string, w: number, more = '') => `<circle cx="${CORE}" cy="${CORE}" r="${r}" pathLength="${TICKS}" stroke="${color}" stroke-width="${w}" stroke-dasharray="${dash}" ${spin} ${more}/>`
@@ -290,16 +301,20 @@ export function reactorSvg(g: Glow, o: { count: number; charge: number; ring: Ro
   const pops = Math.min(rise, 14)
   const travel = 140 + 34 * pops
   const landing = pops ? {
-    css: `.go{animation:go ${travel + 140}ms cubic-bezier(.2,.7,.3,1) both}@keyframes go{0%{stroke-dashoffset:${pops - lit};opacity:1}70%{opacity:1}100%{stroke-dashoffset:${-lit};opacity:0}}@keyframes pop{0%{opacity:0;stroke-width:9}15%{opacity:1}100%{opacity:0;stroke-width:4.5}}${Array.from({ length: pops }, (_, i) => `.p${i}{animation:pop 380ms ${60 + i * 34}ms ease-out both}`).join('')}`,
-    body: `${Array.from({ length: pops }, (_, i) => arc(RING_R, `0 ${lit - pops + i} .5 ${TICKS}`, '#ffffff', 4.5, `class="once p${i}"`)).join('')}${arc(RING_R, `1.2 ${TICKS}`, g.head, 6, 'class="once go"')}`,
+    css: `.go{animation:go ${travel + 140}ms cubic-bezier(.2,.7,.3,1) both}@keyframes go{0%{stroke-dashoffset:${pops - lit};opacity:1}70%{opacity:1}100%{stroke-dashoffset:${-lit};opacity:0}}@keyframes pop{0%{opacity:0;stroke:#fff;stroke-width:9}15%{opacity:1;stroke:#fff}100%{opacity:1}}.end{animation:end 160ms ${travel}ms both}@keyframes end{from{opacity:0}}.old{animation:old 120ms both}@keyframes old{to{opacity:0}}${Array.from({ length: pops }, (_, i) => `.p${i}{animation:pop 380ms ${60 + i * 34}ms ease-out both}`).join('')}`,
+    body: `${Array.from({ length: pops }, (_, i) => arc(RING_R, `0 ${lit - pops + i} .5 ${TICKS}`, g.accent, 4.5, `class="p${i}"`)).join('')}${lit > pops ? arc(RING_R, `0 ${lit - pops - 1} .5 ${TICKS}`, '#ffffff', 5.5, 'class="once old"') : ''}${arc(RING_R, `1.2 ${TICKS}`, g.head, 6, 'class="once go"')}`,
   } : isLap ? {
     css: `.lap{animation:lap 900ms cubic-bezier(.3,.1,.3,1) both}@keyframes lap{0%{stroke-dashoffset:0;opacity:0}12%,82%{opacity:1}100%{stroke-dashoffset:-${TICKS};opacity:0}}`,
     body: `${arc(RING_R, `7 ${TICKS - 7}`, g.head, 9, 'class="once lap" stroke-opacity=".35"')}${arc(RING_R, `5 ${TICKS - 5}`, '#ffffff', 4.5, 'class="once lap"')}`,
   } : { css: '', body: '' }
-  const text = String(o.count)
-  const size = text.length > 3 ? 12 : text.length > 2 ? 15 : 18
   const defs = `<radialGradient id="core"><stop offset="0" stop-color="${g.accent}" stop-opacity="${n2(0.08 + o.charge * 0.34)}"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></radialGradient>`
-  return svg(RING_PX, RING_PX, defs, waves.map(w => w.css).join('') + landing.css, `<g transform="translate(${-RING_X} 0)"><g id="n${Math.max(o.wroteAt, o.commitAt, o.lapAt)}" fill="none"><circle cx="${CORE}" cy="${CORE}" r="20" fill="url(#core)"/><circle cx="${CORE}" cy="${CORE}" r="20.5" stroke="${g.edge}"/>${arc(RING_R, '.5 .5', g.off, 4.5)}${lit ? `${arc(RING_R, `${lit} ${TICKS}`, g.accent, 8, 'opacity=".16"')}${arc(RING_R, run(lit), g.accent, 4.5)}${arc(RING_R, `0 ${lit - 1} .5 ${TICKS}`, '#ffffff', 5.5)}` : ''}${landing.body}${waves.map(w => w.body).join('')}</g><text x="${CORE}" y="${n1(CORE + size * 0.355)}" text-anchor="middle" font-family="${MONO}" font-size="${size}" font-weight="700" fill="${o.count ? g.text : g.mute}">${text}</text></g>`)
+  return svg(RING_PX, RING_PX, defs, waves.map(w => w.css).join('') + landing.css, `<g transform="translate(${-RING_X} 0)"><g id="n${Math.max(o.wroteAt, o.commitAt, o.lapAt)}" fill="none"><circle cx="${CORE}" cy="${CORE}" r="20" fill="url(#core)"/><circle cx="${CORE}" cy="${CORE}" r="20.5" stroke="${g.edge}"/>${arc(RING_R, '.5 .5', g.off, 4.5)}${lit ? `${arc(RING_R, `${lit} ${TICKS}`, g.accent, 8, 'opacity=".16"')}${lit > pops ? arc(RING_R, run(lit - pops), g.accent, 4.5) : ''}` : ''}${landing.body}${lit ? arc(RING_R, `0 ${lit - 1} .5 ${TICKS}`, '#ffffff', 5.5, pops ? 'class="end"' : '') : ''}${waves.map(w => w.body).join('')}</g></g>`)
+}
+
+export function countSvg(g: Glow, count: number): string {
+  const text = String(count)
+  const size = text.length > 3 ? 12 : text.length > 2 ? 15 : 18
+  return svg(RING_PX, RING_PX, '', '', `<text x="${CORE - RING_X}" y="${n1(CORE + size * 0.355)}" text-anchor="middle" font-family="${MONO}" font-size="${size}" font-weight="700" fill="${count ? g.text : g.mute}">${text}</text>`)
 }
 
 const DIGIT_W = 13.4

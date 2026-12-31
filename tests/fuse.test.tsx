@@ -219,7 +219,7 @@ test('desktop: a pane narrower than a drawing crops it at the edge and never shr
 
 const g = glowOf('violet')
 const REST = { from: 0, to: 0, at: 0 }
-const RING = { count: 4, charge: 0.5, ring: REST, wroteAt: 0, commitAt: 0, lapAt: 0, now: T0 }
+const RING = { charge: 0.5, ring: REST, wroteAt: 0, commitAt: 0, lapAt: 0, now: T0 }
 const TAIL = { added: 9, removed: 1, metric: '', metricInk: '', label: '', labelInk: '', share: 1, level: 0, isBanned: false }
 const EFFECTS: [string, (at: number) => string][] = [
   ['ticks landing', at => reactorSvg(g, { ...RING, ring: { from: litTicks(0.5) - 3, to: litTicks(0.5), at } })],
@@ -270,16 +270,22 @@ test('the change meter shows both colours whenever lines were added and removed'
     .toEqual([{ lit: 0, adds: 0 }, { lit: 5, adds: 4 }, { lit: 5, adds: 1 }, { lit: 1, adds: 1 }, { lit: 1, adds: 0 }, { lit: 2, adds: 1 }])
 })
 
-test('a folder takes the colour of the hottest thing inside it, and a write wins a tie with a read', () => {
+test('a folder keeps the heat of a write inside it, however fresh a read next to it is', () => {
   douse()
   ignite({ [`${root}/src/c.ts`]: 'purple' }, T0)
   expect(warmest(`${root}/src`, true, T0)).toEqual({ level: 1, kind: 'read' })
-  ignite({ [file]: 'orange' }, T0 - 7_000)
-  expect(warmest(`${root}/src`, true, T0)).toEqual({ level: 1, kind: 'write' })
+  ignite({ [file]: 'orange' }, T0 - 60_000)
+  expect(warmest(`${root}/src`, true, T0)).toEqual({ level: 2, kind: 'write' })
   ignite({ [BRANCH_ROW]: 'green' }, T0 + 100)
   expect(warmest(file, false, T0 + 100).kind).toBe('commit')
   expect(warmest(`${root}/b.md`, false, T0)).toEqual({ level: COLD, kind: 'write' })
   douse()
+})
+
+test('a band starts at full strength however deep the file sits', () => {
+  const at = (depth: number) => treeSvg(g, 600, [{ depth, chevron: null, icon: 'file', ink: g.mute, chevronInk: g.mute, isDim: false }], [{ stops: [{ row: 0, depth, dir: false }], level: 0, kind: 'write' }])
+  for (const depth of [0, 5, 18]) expect(at(depth)).toMatch(/<rect x="[0-9]+" y="1" width="230"/)
+  expect(at(5)).not.toMatch(/id="(band|rim)" gradientUnits/)
 })
 
 test('reads, writes and commits each draw their branch in their own colour, and guides run to the last row', () => {
@@ -312,5 +318,19 @@ test('desktop: outside git the last files sit in the header, and the search fiel
   expect(tree).not.toContain('no edits yet')
   const search = tree.slice(tree.indexOf('"key":"search-bar"'), tree.indexOf('"key":"search-icon-box"'))
   expect(search.lastIndexOf('"position":"relative"')).toBeGreaterThan(search.lastIndexOf('"position":"absolute"'))
+  await ui.unmount()
+})
+
+test('desktop: the ring drawing carries no count, so a new count never replays its effects, and a hovered button explains itself by the search text', { timeoutMs: 20_000 }, async ($, on) => {
+  douse()
+  const clock = world(on, WORLD(), [])
+  const ui = await mountPane($, clock, root, 'desktop')
+  expect(drawn(drawings(await ui.drawn()), /files? changed/)).not.toContain('<text')
+  expect(drawings(await ui.drawn()).some(d => d.source.includes('>1</text>'))).toBe(true)
+  await ui.post({ over: true }, { in: 'button-refresh' })
+  await clock.settle()
+  const tree = JSON.stringify(await ui.drawn())
+  expect(tree.indexOf('reload tree and git')).toBeGreaterThan(tree.indexOf('"key":"search-bar"'))
+  expect(tree.indexOf('reload tree and git')).toBeLessThan(tree.indexOf('"key":"tree"'))
   await ui.unmount()
 })

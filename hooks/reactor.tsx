@@ -2,7 +2,7 @@ import type { Look } from './look'
 import type { Layout } from './layout'
 import type { Toolbar } from './toolbar'
 import { chargeAt, COLD, comboNow, heat, latestWrite, rolled, warmest } from './heat'
-import { blankSvg, comboSvg, emberInk, haloInk, heatInk, litTicks, reactorSvg, RING_PX, tailSvg, tallySvg, trailSvg, washSvg } from './glow'
+import { blankSvg, comboSvg, countSvg, emberInk, haloInk, heatInk, litTicks, reactorSvg, RING_PX, tailSvg, tallySvg, trailSvg, washSvg } from './glow'
 import { settings } from './state'
 import { dirname, inside, relative } from './tree'
 import { ROW_PX } from './svg'
@@ -35,7 +35,8 @@ export function reactorBar(c: Look & Layout & Toolbar) {
         <Svg key="wash" source={washSvg(g, charge, commitAt, now)} alt="" width={1200} height={RING_PX} />
       </Box>
       <Box position="relative" flexShrink={0}>
-        <Svg key="ring" source={reactorSvg(g, { count: changed, charge, ring: isMoving ? ring : { ...ring, at: 0 }, wroteAt: write?.at ?? 0, commitAt, lapAt, now })} alt={`${changed} ${changed === 1 ? 'file' : 'files'} ${t.top ? 'changed' : 'touched'}`} width={RING_PX} height={RING_PX} />
+        <Svg key="ring" source={reactorSvg(g, { charge, ring: isMoving ? ring : { ...ring, at: 0 }, wroteAt: write?.at ?? 0, commitAt, lapAt, now })} alt={`${changed} ${changed === 1 ? 'file' : 'files'} ${t.top ? 'changed' : 'touched'}`} width={RING_PX} height={RING_PX} />
+        <Box position="absolute" top={0} left={0}><Svg key="count" source={countSvg(g, changed)} alt="" width={RING_PX} height={RING_PX} /></Box>
       </Box>
       <Box position="relative" flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
         {t.top ? (
@@ -61,8 +62,9 @@ export function reactorBar(c: Look & Layout & Toolbar) {
 export function trailBar(c: Look & Layout) {
   const { t, Box } = c
   if (!t.top) return null
-  heat.slots = Math.max(heat.slots, heat.trail.filter(x => inside(t.root, x.id)).length)
-  const rows = trailRows(c, DOT_PX, heat.slots)
+  const count = heat.trail.filter(x => inside(t.root, x.id)).length
+  heat.slots = { root: t.root, count: Math.max(heat.slots.root === t.root ? heat.slots.count : 0, count) }
+  const rows = trailRows(c, DOT_PX, heat.slots.count)
   return rows && <Box key="trail-bar" flexDirection="column" marginTop={0.2}>{rows}</Box>
 }
 
@@ -91,7 +93,7 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
       {settings.shimmerOn ? HALOS.map(([key, blur]) => (
         <Box key={key} position="absolute" top={0} left={0} right={0} bottom={0} blur={blur} flexDirection="column">
           {rows.map(r => {
-            const color = r.kind === 'write' ? haloInk(g, r.level) : null
+            const color = r.kind === 'write' ? haloInk(g, r.level, key === 'trail-near') : null
             return (
               <Box position="relative" flexGrow={1}>
                 {color ? <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="row" alignItems="center">{strut(dot + NAME_GAP_PX)}<Text color={color} weight={weight(r.level)} wrap="truncate-end">{r.name}</Text></Box> : null}

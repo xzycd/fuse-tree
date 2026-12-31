@@ -118,8 +118,9 @@ export function activityRow(c: Look & Layout) {
 
 export function footerBar($: EngineInterface, c: Look & Layout & Toolbar & Footer) {
   const { unicode, Box, Text, Button, Svg, desk, theme, mutedText, accentInk, mutedInk, picked, footer, tipText, tipProps, park, footerLink, footerName } = c
+  const hint = desk ? '' : tipText
   return (
-    (footer || tipText || settings.shortcutsSetting === 'auto') && (
+    (footer || hint || settings.shortcutsSetting === 'auto') && (
       <Box flexDirection="row" height={1} paddingRight={desk ? 1 : 0} overflow="hidden">
         {settings.shortcutsSetting === 'auto' ? (
           desk && Svg ? (
@@ -134,18 +135,18 @@ export function footerBar($: EngineInterface, c: Look & Layout & Toolbar & Foote
           )
         ) : null}
         <Box flexGrow={1} />
-        {tipText ? (
+        {hint ? (
           <Box flexShrink={1} marginLeft={2}>
-            <Text {...tipProps} wrap="truncate-end">{tipText}</Text>
+            <Text {...tipProps} wrap="truncate-end">{hint}</Text>
           </Box>
         ) : null}
-        {picked.marked && !tipText ? <Box key="marked" flexShrink={0} marginLeft={2}><Button key="marked-clear" plain label={`${picked.ids.length} marked`} onPress={() => { clearMarks($); park() }}><Text color={desk ? accentInk : theme.accent}>{`${picked.ids.length} marked`}</Text></Button></Box> : null}
-        {footerName && !tipText ? (
+        {picked.marked && !hint ? <Box key="marked" flexShrink={0} marginLeft={2}><Button key="marked-clear" plain label={`${picked.ids.length} marked`} onPress={() => { clearMarks($); park() }}><Text color={desk ? accentInk : theme.accent}>{`${picked.ids.length} marked`}</Text></Button></Box> : null}
+        {footerName && !hint ? (
           <Box flexShrink={1} marginLeft={2}>
             <Text {...mutedText} wrap="truncate-start">{footer && linking.links.has(footer) ? footerName + linkNote(footerLink) : footerName}</Text>
           </Box>
         ) : null}
-        {footerName && !tipText ? (
+        {footerName && !hint ? (
           desk && Svg
             ? <Box key="cursor" flexShrink={0} flexDirection="row" alignItems="center" marginLeft={1}><Svg key="cursor-icon" source={iconSvg('cursor', mutedInk, 14)} alt="cursor" width={14} height={14} /></Box>
             : <Box key="cursor" flexShrink={0}><Text {...mutedText}>{unicode ? ' ↖' : ' \u{f01bf}'}</Text></Box>
