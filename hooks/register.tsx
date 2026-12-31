@@ -10,6 +10,7 @@ import { fileRefs, refHref, refsIn, openRef } from './refs'
 import { allGuards, GUARD_TOOLS, guardIn, loadGuards, noteOutside, guardFor } from './guard'
 import { emptyTree, inside, posix, relative, useDrives } from './tree'
 import { scrollShortcuts } from './keys'
+import { during, endWork, startWork } from './doing'
 import { settings, machine, tree, vcs, ui, previewing, pics, working, guarding, grep, zjump, gotoMode } from './state'
 import { removeTemp, osName, exists, shortPath, cwdOf, has, strings } from './util'
 import { get, patch, setActivities, activities } from './store'
@@ -118,6 +119,12 @@ export const register: Register = (on, options: FuseOptions) => {
     return { text: `File tree on ${shortPath(root)}${tree.mode === 'cwd' ? ' (moves with the cwd)' : ''}.` }
   })
 
+  on('tool.call', { tool: /^(Edit|Write|NotebookEdit|Read|Grep|Glob|Bash|PowerShell|WebFetch|WebSearch|Agent|Task)$/ }, async ($, e, next) => {
+    if (e.agentId) return next(e)
+    const command = has(e, 'command') && typeof e.command === 'string' ? e.command : ''
+    return during($, e.tool, gitActions(command).some(a => a.verb === 'commit'), () => next(e))
+  })
+
   on('tool.call', async ($, e, next) => {
     const tool: string = e.tool
     const shell = tool === 'Bash' || tool === 'PowerShell'
@@ -215,8 +222,11 @@ export const register: Register = (on, options: FuseOptions) => {
       return result
     })
 
-  on('turn.start', async (_$, e, next) => {
-    if (!e.agentId) working.mainBusy = true
+  on('turn.start', async ($, e, next) => {
+    if (!e.agentId) {
+      working.mainBusy = true
+      void startWork($)
+    }
     return next(e)
   })
 
@@ -224,6 +234,7 @@ export const register: Register = (on, options: FuseOptions) => {
     const result = await next(e)
     if (!e.agentId) {
       working.mainBusy = false
+      endWork($)
       void considerWork($)
     }
     return result
@@ -235,6 +246,7 @@ export const register: Register = (on, options: FuseOptions) => {
     tree.cached = null
     tree.session += 1
     douse()
+    working.doing = null
     guarding.guards = {}
     guarding.guardsLoaded = null
     tree.watcher?.stop()

@@ -281,12 +281,14 @@ type Working = {
   workTouches: Touch[]
   workLast: number
   mainBusy: boolean
+  doing: { word: string; at: number; seen: number; held: number } | null
 }
 
 export const working: Working = {
   workTouches: [],
   workLast: 0,
   mainBusy: false,
+  doing: null,
 }
 
 type Linking = {

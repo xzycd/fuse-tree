@@ -1,15 +1,17 @@
 import type { Look } from './look'
 import type { Layout } from './layout'
 import type { Toolbar } from './toolbar'
-import { chargeAt, COLD, comboNow, heat, latestWrite, rolled, warmest } from './heat'
-import { blankSvg, comboSvg, countSvg, emberInk, haloInk, heatInk, litTicks, reactorSvg, RING_PX, tailSvg, tallySvg, trailSvg, washSvg } from './glow'
+import { chargeAt, COLD, comboNow, focusAt, heat, latestWrite, rolled, warmest } from './heat'
+import { blankSvg, comboSvg, countSvg, emberInk, haloInk, heatInk, litInk, litTicks, reactorSvg, RING_PX, tailSvg, tallySvg, trailSvg, washSvg } from './glow'
 import { settings } from './state'
 import { dirname, inside, relative } from './tree'
 import { ROW_PX } from './svg'
 import type { HitProps } from './hit'
+import { ECHO_POWER, ECHO_STEP_MS, LAND_MS, litNames, WAVE_MS, WAVE_STEP_MS } from './litname'
 
 const BEST_MIN = 3
 const TALLY_PX = 28
+const PX_PER_CHAR = 8
 const DOT_PX = 24
 const DOT_IN_BAND_PX = 16
 const NAME_GAP_PX = 14
@@ -69,21 +71,32 @@ export function trailBar(c: Look & Layout) {
 }
 
 function trailRows(c: Look & Layout, dot: number, least = 0) {
-  const { t, g, Box, Text, Client, Svg, now, mutedText } = c
+  const { e, t, g, Box, Text, Client, Svg, now, mutedText } = c
   const slots = heat.trail.filter(x => inside(t.root, x.id))
   if (!Svg || !slots.length) return null
   const room = Math.max(least, slots.length)
   const height = room * ROW_PX
   const empty = room - slots.length
+  const lit = settings.shimmerOn ? focusAt(t.root, now) : null
   const rows = slots.map(x => {
     const { level, kind } = warmest(x.id, false, now)
     const [added, removed] = t.diff[x.id] ?? [0, 0]
     const folder = relative(t.root, dirname(x.id))
-    return { id: x.id, level, kind, added, removed, name: x.id.slice(x.id.lastIndexOf('/') + 1), folder: folder === '.' ? '' : folder, ink: level < COLD ? heatInk(g, level, kind) : emberInk(g) }
+    return { id: x.id, level, kind, added, removed, name: x.id.slice(x.id.lastIndexOf('/') + 1), folder: folder === '.' ? '' : folder, ink: x.id === lit?.id ? litInk(g) : level < COLD ? heatInk(g, level, kind) : emberInk(g) }
   })
+  const litIndex = rows.findIndex(r => r.id === lit?.id)
+  const isWave = settings.shimmerOn && !lit && now - heat.commitAt < WAVE_MS
+  const lights = rows.map((r, row) => ({
+    row,
+    text: r.name,
+    isStrong: r.level === 0,
+    at: lit ? lit.at + LAND_MS + Math.abs(row - litIndex) * ECHO_STEP_MS : heat.commitAt + row * WAVE_STEP_MS,
+    power: lit && row !== litIndex ? ECHO_POWER : 1,
+  })).filter(({ row }) => (lit ? row === litIndex || (heat.isBusy && rows[row]?.kind === 'write' && (rows[row]?.level ?? COLD) <= 1) : isWave && rows[row]?.kind === 'commit'))
   const most = Math.max(1, ...rows.map(r => r.added + r.removed))
   const tail = tailSvg(g, rows.map(r => ({ added: r.added, removed: r.removed, metric: '', metricInk: '', label: '', labelInk: '', share: Math.log1p(r.added + r.removed) / Math.log1p(most), level: r.kind === 'write' ? r.level : COLD, isBanned: false })), Boolean(t.top), now)
   const strut = (width: number, tall = 1) => <Svg source={blankSvg(width, tall)} alt="" width={width} height={tall} />
+  const isLong = (name: string) => dot + NAME_GAP_PX + (t.top ? tail.width : 0) + (name.length + 1) * PX_PER_CHAR > e.props.bodyColumns * PX_PER_CHAR
   const weight = (level: number) => (level === 0 ? 'semibold' as const : 'regular' as const)
   return (
     <Box key="trail" position="relative" flexDirection="row">
@@ -96,7 +109,7 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
             const color = r.kind === 'write' ? haloInk(g, r.level, key === 'trail-near') : null
             return (
               <Box position="relative" flexGrow={1}>
-                {color ? <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="row" alignItems="center">{strut(dot + NAME_GAP_PX)}<Text color={color} weight={weight(r.level)} wrap="truncate-end">{r.name}</Text></Box> : null}
+                {color ? <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="row" alignItems="center">{strut(dot + NAME_GAP_PX)}<Text color={color} weight={weight(r.level)} wrap="truncate-end">{r.name}</Text><Box flexGrow={1} flexShrink={0} marginLeft={1} />{t.top ? strut(tail.width) : null}</Box> : null}
               </Box>
             )
           })}
@@ -109,12 +122,13 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
           <Box key={`trail:${r.id}`} position="relative" flexGrow={1}>
             <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="row" alignItems="center">
               {strut(dot + NAME_GAP_PX - 1)}
-              <Box flexShrink={0}><Text color={r.ink} weight={weight(r.level)} wrap="truncate-end">{r.name}</Text></Box>
-              <Box marginLeft={1} flexShrink={1} overflow="hidden"><Text {...mutedText} size="footnote" wrap="truncate-start">{r.folder}</Text></Box>
+              <Box flexShrink={isLong(r.name) ? 1 : 0} overflow="hidden"><Text color={r.ink} weight={weight(r.level)} wrap="truncate-end">{r.name}</Text></Box>
+              <Box marginLeft={1} flexShrink={1} overflow="hidden"><Text {...mutedText} size="footnote" wrap="truncate-start">{isLong(r.name) ? '' : r.folder}</Text></Box>
             </Box>
           </Box>
         ))}
         {empty ? <Box flexGrow={empty} /> : null}
+        {litNames(c, 'lit:trail', dot + NAME_GAP_PX - 1, room, lights, !lit, 1)}
       </Box>
       {t.top ? <Box position="relative" flexShrink={0}><Svg key="trail-tail" source={tail.source} alt={rows.map(r => `${r.name} +${r.added} −${r.removed}`).join(', ')} width={tail.width} height={rows.length * ROW_PX} /></Box> : null}
       <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="column">
