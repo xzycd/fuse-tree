@@ -2,10 +2,10 @@
 
 A file tree for Claude Code that shows where Claude is working and otherwise stays where you put it.
 
-![The pane in three colour sets: ember, ice and violet](docs/panes.png)
+![The pane in three colour sets, with light running through the names of edited files](docs/light.webp)
 
 - The last three files Claude changed keep fixed rows at the top. Click one to find it in the tree.
-- A file Claude just wrote burns white on a lit row, then cools over ten minutes.
+- While Claude works, a light runs through the letters of the file it is editing, the way the CLI lights its own working verb. The file then cools over ten minutes.
 - When Claude works inside a closed folder, the folder glows and stays closed. Set `Follow Claude` to `on` if you want folders to open and the tree to scroll along.
 - The big number is lines added since the last commit. The number in the ring is how many files changed. Outside a git repo the ring counts files Claude touched, and the last three files sit beside it.
 - Edits less than 45 seconds apart chain into a badge (×2, ×3, …), and the ring charges while the chain lasts.
@@ -16,7 +16,7 @@ Each colour set picks its own shades, but the jobs stay the same.
 
 | Colour | Job |
 |---|---|
-| The set's own colour, with a glow | Claude wrote this. White is seconds old. |
+| The set's own colour, with a glow | Claude wrote this. The brighter it is, the more recent. |
 | Muted name on a dotted branch | Claude read this in the last minute |
 | Mint, sky or lilac | Committed, and commits not pushed yet (↑) |
 | Lime, lemon or green | Lines added, new files |
@@ -29,13 +29,18 @@ The five squares on a row show how big its change is next to the biggest one in 
 
 ## What moves
 
-Everything below plays once when it happens, then stops. Nothing loops.
+Two things keep moving while Claude works, and end within a few seconds of it stopping:
+
+- A light crosses the name being edited every 2.4 seconds, for up to two minutes after the edit. Other files written in the last half minute answer it, softer and a beat later.
+- A word beside the folder name says what Claude is doing: Writing, Reading, Searching, Running, Browsing, Delegating, Committing. Between tools it goes back to Musing.
+
+Both pause when the window loses focus. Everything else plays once:
 
 - A spark runs down the branch to the file being edited. It stays on a file for at least 1.2 seconds, so quick edits across several files don't make it flicker.
 - New ticks on the ring light up one after another, and the squares on the edited row fill in with a short white peak.
 - The line count rolls to its new value, last digit first.
 - A chain that reaches 10, 25, 50 or 100 edits sends a white lap around the ring.
-- A commit sends two rings out, sweeps a line under the header and ticks off the files it took.
+- A commit sends two rings out, sweeps a line under the header, ticks off the files it took and lights their names once.
 
 ## Install
 
@@ -51,16 +56,16 @@ The glow draws in the desktop app. The terminal gets the plainer tree this mod s
 
 ## Cost per edit
 
-Measured with `claude plugin test` on 31 December 2026: 20 edits in a repo with two folders of 120 files, on the desktop surface, with ten chat messages on screen and the tree set to follow Claude.
+Measured with `claude plugin test` on 1 January 2027: 20 edits in a repo with two folders of 120 files, on the desktop surface, with ten chat messages on screen and the tree set to follow Claude.
 
-| | filetree 0.15.4 | fuse-tree 0.3.0 |
+| | filetree 0.15.4 | fuse-tree 0.4.0 |
 |---|---|---|
-| Time per edit | 62 ms | 20 ms |
+| Time per edit | 58 ms | 19 ms |
 | Pane redraws per edit | 3 | 1.25 |
 | Chat messages rechecked per edit | 20 | 0 |
 | Processes started per edit | 4.15 | 2 |
-| Size of one drawing | 194 KB for 48 rows | 102 KB for 123 rows |
-| Click sandboxes in the pane | 65 | 9 |
+| Size of one drawing | 194 KB for 48 rows | 107 KB for 123 rows |
+| Sandboxed elements in the pane | 65 | 11 |
 | File checks in two idle minutes | 240 | 48 |
 
 With the default `calm` setting folders stay closed, and an edit took 8 ms. Times vary by a third or so between runs; the counts don't.

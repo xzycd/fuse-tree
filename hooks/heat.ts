@@ -28,6 +28,8 @@ export const heat = {
   comboAt: 0,
   commitAt: 0,
   timer: null as Timer | null,
+  isBusy: false,
+  busyAt: 0,
   milestoneAt: 0,
   rolls: new Map<string, Roll>(),
   trail: [] as { id: string; at: number }[],
@@ -74,14 +76,14 @@ export function chargeAt(root: string, now: number): number {
   return Math.min(1, sum / FULL)
 }
 
-export function latestWrite(root: string, now: number): { id: string; at: number } | null {
+export function latestWrite(root: string, now: number, isHeld = false): { id: string; at: number } | null {
   let last: { id: string; at: number } | null = null
-  for (const [id, t] of heat.touches) if (t.kind === 'write' && inside(root, id) && levelOf(t, now) === 0 && (!last || t.at >= last.at)) last = { id, at: t.at }
+  for (const [id, t] of heat.touches) if (t.kind === 'write' && inside(root, id) && levelOf(t, now) <= (isHeld && heat.isBusy && t.at >= heat.busyAt ? 2 : 0) && (!last || t.at >= last.at)) last = { id, at: t.at }
   return last
 }
 
 export function focusAt(root: string, now: number): { id: string; at: number } | null {
-  const last = latestWrite(root, now)
+  const last = latestWrite(root, now, true)
   const held = heat.focus
   if (!last) return (heat.focus = null)
   if (held && held.id !== last.id && inside(root, held.id) && now - held.since < DWELL_MS) return held
@@ -172,6 +174,7 @@ export function douse(): void {
   heat.trail = []
   heat.slots = { root: '', count: 0 }
   heat.focus = null
+  heat.isBusy = false
   heat.timer?.cancel()
   heat.timer = null
 }
