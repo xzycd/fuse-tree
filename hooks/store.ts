@@ -3,8 +3,8 @@ import type { FileTree, Activity } from '../types'
 import { tree } from './state'
 import { emptyTree } from './tree'
 
-const TREE = { plugin: 'filetree', key: 'tree' } as const
-const ACTIVITY = { plugin: 'filetree', key: 'activity' } as const
+const TREE = { plugin: 'fuse-tree', key: 'tree' } as const
+const ACTIVITY = { plugin: 'fuse-tree', key: 'activity' } as const
 
 export function get(_$: EngineInterface): Promise<FileTree> {
   tree.cached ??= emptyTree('')

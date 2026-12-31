@@ -266,7 +266,7 @@ export const paneProps = (bodyColumns: number) => ({ title: 'Files', isFocused: 
 export async function mountPane($: Engine, clock: ReturnType<typeof world>, cwd: string, surface: 'terminal' | 'desktop', width = 60) {
   await $.session.start({ cwd, surface, isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(width) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'Pane', requestId: 'fuse-tree', props: paneProps(width) })
   await clock.settle()
   return ui
 }

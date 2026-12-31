@@ -3,11 +3,12 @@ import { dateFormat, clockSetting, ageStyle } from './tree'
 import { parsePalette } from './palette'
 import { diffGroups } from './diff'
 import { terminalTarget } from './open'
-import type { FiletreeOptions } from '../types/options'
+import type { FuseOptions } from '../types/options'
 import { readButtons } from './buttons'
 
-export function readOptions(options: FiletreeOptions): void {
+export function readOptions(options: FuseOptions): void {
   settings.glyphSetting = typeof options?.glyphs === 'string' ? options.glyphs : 'auto'
+  settings.glow = typeof options?.theme === 'string' ? options.theme : 'match'
   readButtons(options)
   const activity = typeof options?.activity === 'string' ? options.activity : 'reads and writes'
   settings.showReads = activity.includes('reads')
@@ -22,7 +23,7 @@ export function readOptions(options: FiletreeOptions): void {
   settings.focusOnOpen = options?.focus !== 'off'
   settings.ignoreNames = typeof options?.ignore === 'string' ? options.ignore.split(/[\s,]+/).filter(Boolean) : []
   settings.searchGap = options?.spacing !== 'off'
-  settings.sortHeader = options?.headers !== 'off'
+  settings.sortHeader = options?.headers === 'on'
   settings.longFile = options?.long === 'off' ? 0 : typeof options?.long === 'string' && /^\d+$/.test(options.long.trim()) ? Number(options.long.trim()) : 500
   settings.shortcutsSetting = options?.shortcuts === 'always' || options?.shortcuts === 'off' ? options.shortcuts : 'auto'
   ui.shortcutsShown = settings.shortcutsSetting === 'always'

@@ -22,7 +22,7 @@ test('Windows: backslash paths shimmer, open hands the path to PowerShell as dat
   }, ran)
   await $.session.start({ cwd: 'C:\\Users\\k\\proj', surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await clock.settle()
   expect(await texts(ui)).toContain('README.md')
   await $.tool.call({ tool: 'Edit', file_path: 'C:\\Users\\k\\proj\\src\\a.ts', old_string: 'a', new_string: 'b' })
@@ -102,7 +102,7 @@ test('Windows z jump: zoxide backslash paths are normalised, a parent-only fragm
   }, [])
   await $.session.start({ cwd: 'C:\\Users\\k\\proj', surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await clock.settle()
   const ids = async () => treeRows(await ui.drawn()).rows.map(r => r.id)
   await ui.post({ key: 'z' }, { in: 'rows' })
@@ -123,7 +123,7 @@ test('Windows z jump: zoxide backslash paths are normalised, a parent-only fragm
   await ui.unmount()
 })
 
-test('on Windows outside a repo a Bash write gives a folder whose date scan gave up fresh tries', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('on Windows outside a repo a Bash write gives a folder whose date scan gave up fresh tries', { timeoutMs: 20_000, options: { glyphs: 'plain', column: 'date' } }, async ($, on) => {
   const root = 'C:/Users/k/proj'
   const clock = world(on, {
     os: 'win32', env: { OS: 'Windows_NT', USERPROFILE: 'C:\\Users\\k' }, cwd: root, top: '', status: '', numstat: '',
@@ -183,8 +183,8 @@ const WORKTREE_WORLD = (a: string, wt: string, b: string): World => {
 }
 
 test('a symlinked folder in a checkout uses its real prefix for Git status and line counts', { timeoutMs: 20_000 }, async ($, on) => {
-  const a = '/filetree-checkouts/a'
-  const w = WORK_WORLD(a, '/filetree-checkouts/b')
+  const a = '/fuse-checkouts/a'
+  const w = WORK_WORLD(a, '/fuse-checkouts/b')
   w.cwd = `${a}/alias`
   w.real = { [w.cwd]: `${a}/src` }
   w.dirs[w.cwd] = [['x.ts', 'file']]
@@ -197,7 +197,7 @@ test('a symlinked folder in a checkout uses its real prefix for Git status and l
 })
 
 test('Follow work uses the main checkout for linked edits, preserves nested Git paths and falls back outside the session repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
-  const a = '/filetree-checkouts/a', wt = '/filetree-checkouts/a-feature', b = '/filetree-checkouts/b'
+  const a = '/fuse-checkouts/a', wt = '/fuse-checkouts/a-feature', b = '/fuse-checkouts/b'
   const w = WORKTREE_WORLD(a, wt, b)
   w.cwd = `${a}/src`
   w.status = '## main\0 M src/x.ts\0'
@@ -350,7 +350,7 @@ test('symlinks show an arrow, and the footer says where they lead: inside, outsi
   expect(await footer('out.ts')).toContain('out.ts → /etc/hosts (outside the tree)')
   expect(await footer('gone.ts')).toContain('gone.ts → missing.ts (broken: target missing)')
   expect(await footer('loop')).toContain('loop → loop (circular link)')
-  const desktop = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(80) })
+  const desktop = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: paneProps(80) })
   await clock.settle()
   const drawn = JSON.stringify(await desktop.drawn())
   expect(drawn.match(/"children":\[" → "\]/g)?.length).toBe(4)
@@ -458,7 +458,7 @@ test('terminal colors follow the custom theme base, including edits under the sa
   on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'custom:sample', provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const pane = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   for (const [content, selection, ground] of [
     [undefined, 238],
     ['{', 238],

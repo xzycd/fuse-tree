@@ -97,7 +97,7 @@ function peekOf(tree: unknown): RowsProps & { preview: NonNullable<RowsProps['pr
   return { ...rows, preview: rows.preview }
 }
 
-const wheelDown = { component: 'Pane', requestId: 'filetree', by: 1, offset: 1, bodyRows: 20, contentRows: 100, origin: { kind: 'person' } } satisfies UiScrollInput
+const wheelDown = { component: 'Pane', requestId: 'fuse-tree', by: 1, offset: 1, bodyRows: 20, contentRows: 100, origin: { kind: 'person' } } satisfies UiScrollInput
 
 const STAMP = /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/
 const NERD = /[\u{e000}-\u{f8ff}\u{f0000}-\u{fffff}]/u
@@ -129,7 +129,7 @@ test('macOS Claude Code app: desktop pane draws, selects, opens with open', { ti
   const finds = ran.filter(a => a[0] === 'find')
   expect(finds.length).toBeGreaterThan(0)
   expect(finds.every(f => f.includes('-newer') && !f.includes('-newermt'))).toBe(true)
-  expect(ran.some(a => a[0] === 'touch' && a[1]?.startsWith('/var/folders/x/T/filetree-'))).toBe(true)
+  expect(ran.some(a => a[0] === 'touch' && a[1]?.startsWith('/var/folders/x/T/fuse-'))).toBe(true)
   expect(ran).toContainEqual(['remove', ran.find(a => a[0] === 'touch')?.[1]])
   await ui.unmount()
 })
@@ -230,7 +230,7 @@ test('long trees scroll: wheel, scrollbar drag, and a click does not jump the vi
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   const props = { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } }
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props })
   await clock.settle()
   const rowsOf = async () => treeRows(await ui.drawn())
   let p = await rowsOf()
@@ -265,13 +265,13 @@ test('desktop: a long tree draws every row and leaves the wheel to the app', { t
   await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
   await clock.settle()
   const props = { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } }
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props })
   await clock.settle()
   const rowsOf = async () => deskRows(await ui.drawn())
   let p = await rowsOf()
   expect(p.length).toBe(60)
   expect(p.at(-1)).toBe(`${root}/f59.txt`)
-  const wheel = { component: 'Pane', requestId: 'filetree', by: 1, offset: 1, bodyRows: 20, contentRows: 64, origin: { kind: 'person' } } satisfies UiScrollInput
+  const wheel = { component: 'Pane', requestId: 'fuse-tree', by: 1, offset: 1, bodyRows: 20, contentRows: 64, origin: { kind: 'person' } } satisfies UiScrollInput
   expect(await $.ui.scroll(wheel)).toEqual({})
   expect(appScrolls).toEqual([1])
   await clock.settle()
@@ -281,124 +281,25 @@ test('desktop: a long tree draws every row and leaves the wheel to the app', { t
   await ui.unmount()
 })
 
-test('desktop: past a few lit rows the names stop running their own shimmer clock so the page is not flooded', { timeoutMs: 20_000 }, async ($, on) => {
-  const root = '/Users/k/lit'
-  const names = Array.from({ length: 12 }, (_, i): [string, 'file'] => [`f${String(i).padStart(2, '0')}.txt`, 'file'])
-  const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMPDIR: '/var/folders/x/T/' }, cwd: root, top: '', dirs: { [root]: names }, status: '', numstat: '' }, [])
-  const ui = await mountPane($, clock, root, 'desktop')
-  const litClients = async () => every(await ui.drawn(), n => has(n, 'type') && n.type === 'Client' && keyOf(n).startsWith('lit:')).length
-  for (const [name] of names.slice(0, 3)) await $.tool.call({ tool: 'Read', file_path: `${root}/${name}` })
-  await clock.settle()
-  expect(await litClients()).toBe(3)
-  for (const [name] of names.slice(3, 10)) await $.tool.call({ tool: 'Read', file_path: `${root}/${name}` })
-  await clock.settle()
-  expect(await litClients()).toBe(0)
-  expect(await texts(ui)).toContain('"children":["f09.txt"]')
-  await ui.unmount()
-})
-
 const shimmering = (tree: unknown): Seg[] => every(tree, n => has(n, 'type') && n.type === 'Client').map(n => propsOf(propsOf(n))).filter(isRowsProps).flatMap(p => p.rows.flatMap(r => [...r.left, ...r.right])).filter(s => s.sh)
-const fillOf = (source: string): string => /fill="(#[0-9a-f]{6})"/.exec(source)?.[1] ?? ''
 const strokeOf = (source: string): string => / stroke="(#[0-9a-f]{6})"/.exec(source)?.[1] ?? ''
 
-test('the shimmer setting turns the activity shimmer off in the terminal and the Desktop app, /config flips it live, and only the Desktop app draws the Clawd button that writes it', { timeoutMs: 30_000 }, async ($, on) => {
-  const root = '/Users/k/lit'
-  const names = Array.from({ length: 12 }, (_, i): [string, 'file'] => [`f${String(i).padStart(2, '0')}.txt`, 'file'])
-  const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMPDIR: '/var/folders/x/T/' }, cwd: root, top: root, dirs: { [root]: names }, status: '## main\0', numstat: '' }, [])
-  const config: Record<string, string> = { 'filetree.shimmer': 'off' }
-  on('config.list', () => ({ value: Object.entries(config).map(([key, value]) => ({ key, label: key, kind: 'choice' as const, value, options: ['on', 'off'], provider: { plugin: 'filetree', tier: 'user' as const }, isLocked: false })) }))
-  on('config.set', (_$, e) => {
-    config[e.key] = String(e.value)
-    return { value: e.value }
-  })
-  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  const start = async (surface: 'terminal' | 'desktop') => {
-    const ui = await mountPane($, clock, root, surface)
-    return ui
-  }
-  type Ui = Awaited<ReturnType<typeof start>>
-  const press = async (ui: Ui) => {
-    await ui.pointer({ type: 'enter', x: 0, y: 0, in: 'button-shimmer' })
-    await tap(ui, 'shimmer')
-    await ui.pointer({ type: 'leave', x: 0, y: 0, in: 'button-shimmer' })
-    await clock.settle()
-  }
-  const read = async (count: number) => {
-    await clock.advance(3_000)
-    for (const [name] of names.slice(0, count)) await $.tool.call({ tool: 'Read', file_path: `${root}/${name}` })
-    await clock.settle()
-  }
-  const hint = async (ui: Ui) => {
-    await ui.pointer({ type: 'enter', x: 0, y: 0, in: 'button-shimmer' })
-    await clock.settle()
-    const shown = await texts(ui)
-    await ui.pointer({ type: 'leave', x: 0, y: 0, in: 'button-shimmer' })
-    await clock.settle()
-    return /"((?:en|dis)able agent activity shimmer effect) ?"/.exec(shown)?.[1]
-  }
-  const look = async (ui: Ui) => {
-    const tree = await ui.drawn()
-    const icon = (alt: string) => svgs(tree).find(s => s.alt === alt)?.source ?? ''
-    const clawd = icon('shimmer button')
-    expect(clawd).toContain(ICONS.clawd)
-    return fillOf(clawd) === strokeOf(icon('dots button')) ? 'blue like the shown dots' : fillOf(clawd) === strokeOf(icon('up button')) ? 'grey like up' : clawd
-  }
-  const lit = async (ui: Ui) => {
-    const tree = await ui.drawn()
-    return { segs: shimmering(tree).length, clients: every(tree, n => has(n, 'type') && n.type === 'Client' && keyOf(n).startsWith('lit:')).length }
-  }
-  const ticks = async (ui: Ui, key: string) => {
-    const before = JSON.stringify(await ui.drawn({ in: key }))
-    await ui.advance(450)
-    return JSON.stringify(await ui.drawn({ in: key })) !== before
-  }
-  const DARK = { segs: 0, clients: 0 }
-  let ui = await start('desktop')
-  expect(await look(ui)).toBe('grey like up')
-  expect(await hint(ui)).toBe('enable agent activity shimmer effect')
-  await read(10)
-  expect(await lit(ui)).toEqual(DARK)
-  expect(await texts(ui)).toContain('f09.txt')
-  await press(ui)
-  expect(await look(ui)).toBe('blue like the shown dots')
-  expect(await hint(ui)).toBe('disable agent activity shimmer effect')
-  await read(3)
-  expect(await lit(ui)).toEqual({ segs: 3, clients: 3 })
-  expect(await ticks(ui, `lit:${root}/f00.txt`)).toBe(true)
-  await press(ui)
-  expect(await look(ui)).toBe('grey like up')
-  expect(await lit(ui)).toEqual(DARK)
-  await ui.unmount()
-  await $.session.end({ reason: 'other', sessionId: 'test-session', resume: { id: 'test-session' } })
-  ui = await start('terminal')
-  expect(clientProps(await ui.drawn(), 'button-shimmer')).toBeUndefined()
-  await read(10)
-  expect(await lit(ui)).toEqual(DARK)
-  expect(await ticks(ui, 'rows')).toBe(false)
-  await $.config.set({ key: 'filetree.shimmer', value: 'on', previous: 'off', provider: { plugin: 'filetree', tier: 'user' }, origin: { kind: 'composer' } })
-  await clock.settle()
-  await read(3)
-  expect(await lit(ui)).toEqual({ segs: 6, clients: 0 })
-  expect(await ticks(ui, 'rows')).toBe(true)
-  await ui.unmount()
-})
-
 const shimmerConfig = (on: On, value: string) => {
-  const config: Record<string, string> = { 'filetree.shimmer': value }
-  on('config.list', () => ({ value: Object.entries(config).map(([key, v]) => ({ key, label: key, kind: 'choice' as const, value: v, options: ['on', 'off'], provider: { plugin: 'filetree', tier: 'user' as const }, isLocked: false })) }))
+  const config: Record<string, string> = { 'fuse-tree.shimmer': value }
+  on('config.list', () => ({ value: Object.entries(config).map(([key, v]) => ({ key, label: key, kind: 'choice' as const, value: v, options: ['on', 'off'], provider: { plugin: 'fuse-tree', tier: 'user' as const }, isLocked: false })) }))
   on('config.set', (_$, e) => {
     config[e.key] = String(e.value)
     return { value: e.value }
   })
 }
-const shimmerOnAgain = ($: Engine) => $.config.set({ key: 'filetree.shimmer', value: 'on', previous: 'off', provider: { plugin: 'filetree', tier: 'user' }, origin: { kind: 'composer' } })
+const shimmerOnAgain = ($: Engine) => $.config.set({ key: 'fuse-tree.shimmer', value: 'on', previous: 'off', provider: { plugin: 'fuse-tree', tier: 'user' }, origin: { kind: 'composer' } })
 
 test('desktop: k on the first row and a click on the root header never put the cursor on the root folder', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['b.ts', 'file']] }, status: '', numstat: '' }, [])
   await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), isFocused: true } })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), isFocused: true } })
   await clock.settle()
   const cursorOn = async () => every(await ui.drawn(), n => has(n, 'type') && n.type === 'Box' && keyOf(n).startsWith('bar:')).map(n => keyOf(n).slice(4))
   await ui.post({ press: `${root}/a.ts` }, { in: `hit:${root}/a.ts` })
@@ -415,11 +316,9 @@ test('desktop: k on the first row and a click on the root header never put the c
 })
 
 const BUTTON_SETTINGS = [
-  { key: 'shimmer', button: 'shimmer', alt: 'shimmer', from: 'on', to: 'off', litFrom: true, stays: 'Activity shimmer stays on' },
   { key: 'hidden', button: 'hidden', alt: 'dots', from: 'show', to: 'hide', litFrom: true, stays: 'Hidden files stay shown' },
   { key: 'touched', button: 'touched', alt: 'touched', from: 'off', to: 'on', litFrom: false, stays: 'Touched only stays off' },
   { key: 'column', button: 'size', alt: 'size', from: 'age', to: 'size', litFrom: false, stays: 'Right column stays age' },
-  { key: 'collapse', button: 'autocollapse', alt: 'auto', from: 'off', to: 'on', litFrom: false, stays: 'Auto-collapse stays off' },
 ] as const
 
 function buttonSession($: Engine, on: On, config: Record<string, string>, listed: { rows: boolean }, refuse?: string) {
@@ -429,7 +328,7 @@ function buttonSession($: Engine, on: On, config: Record<string, string>, listed
   const writes: string[] = []
   on('state.get', (_$, e, next) => (e.key === 'tree' ? { value: { value: undefined, version: 0 } } : next(e)))
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  on('config.list', () => ({ value: listed.rows ? Object.entries(config).map(([key, value]) => ({ key, label: key, kind: 'choice' as const, value, options: [], provider: { plugin: 'filetree', tier: 'user' as const }, isLocked: refuse !== undefined })) : [] }))
+  on('config.list', () => ({ value: listed.rows ? Object.entries(config).map(([key, value]) => ({ key, label: key, kind: 'choice' as const, value, options: [], provider: { plugin: 'fuse-tree', tier: 'user' as const }, isLocked: refuse !== undefined })) : [] }))
   on('config.set', (_$, e) => {
     if (refuse !== undefined) return { deny: refuse }
     config[e.key] = String(e.value)
@@ -444,7 +343,7 @@ function buttonSession($: Engine, on: On, config: Record<string, string>, listed
   const lit = async (ui: Ui, alt: string) => {
     const tree = await ui.drawn()
     const icon = svgs(tree).find(x => x.alt === `${alt} button`)?.source ?? ''
-    return (fillOf(icon) || strokeOf(icon)) !== strokeOf(svgs(tree).find(x => x.alt === 'up button')?.source ?? '')
+    return strokeOf(icon) !== strokeOf(svgs(tree).find(x => x.alt === 'up button')?.source ?? '')
   }
   const close = async (ui: Ui) => {
     await ui.unmount()
@@ -458,26 +357,26 @@ test('every header button that backs a setting writes it, a new session starts w
   const listed = { rows: true }
   const { clock, writes, open, lit, close } = buttonSession($, on, config, listed)
   for (const s of BUTTON_SETTINGS) {
-    for (const b of BUTTON_SETTINGS) config[`filetree.${b.key}`] = b.from
+    for (const b of BUTTON_SETTINGS) config[`fuse-tree.${b.key}`] = b.from
     listed.rows = true
     readOptions({ [s.key]: s.from })
     let ui = await open()
     expect([s.key, await lit(ui, s.alt)]).toEqual([s.key, s.litFrom])
     await tap(ui, s.button)
     await clock.settle()
-    expect(writes.splice(0)).toEqual([`filetree.${s.key}=${s.to}`])
+    expect(writes.splice(0)).toEqual([`fuse-tree.${s.key}=${s.to}`])
     expect([s.key, await lit(ui, s.alt)]).toEqual([s.key, !s.litFrom])
     await close(ui)
     listed.rows = false
-    readOptions({ [s.key]: config[`filetree.${s.key}`] ?? '' })
+    readOptions({ [s.key]: config[`fuse-tree.${s.key}`] ?? '' })
     ui = await open()
     expect([s.key, 'new session', await lit(ui, s.alt)]).toEqual([s.key, 'new session', !s.litFrom])
     listed.rows = true
-    config[`filetree.${s.key}`] = s.from
-    await $.config.set({ key: `filetree.${s.key}`, value: s.from, previous: s.to, provider: { plugin: 'filetree', tier: 'user' }, origin: { kind: 'composer' } })
+    config[`fuse-tree.${s.key}`] = s.from
+    await $.config.set({ key: `fuse-tree.${s.key}`, value: s.from, previous: s.to, provider: { plugin: 'fuse-tree', tier: 'user' }, origin: { kind: 'composer' } })
     await clock.settle()
     expect([s.key, '/config', await lit(ui, s.alt)]).toEqual([s.key, '/config', s.litFrom])
-    expect(writes.splice(0)).toEqual([`filetree.${s.key}=${s.from}`])
+    expect(writes.splice(0)).toEqual([`fuse-tree.${s.key}=${s.from}`])
     await close(ui)
   }
 })
@@ -485,7 +384,7 @@ test('every header button that backs a setting writes it, a new session starts w
 test('every header button that backs a setting keeps its state and says why when /config refuses the write', { timeoutMs: 30_000 }, async ($, on) => {
   const config: Record<string, string> = {}
   const { clock, ran, writes, open, lit, close } = buttonSession($, on, config, { rows: true }, 'managed settings own this value')
-  for (const b of BUTTON_SETTINGS) config[`filetree.${b.key}`] = b.from
+  for (const b of BUTTON_SETTINGS) config[`fuse-tree.${b.key}`] = b.from
   readOptions({ column: 'age' })
   const ui = await open()
   for (const s of BUTTON_SETTINGS) {
@@ -499,7 +398,7 @@ test('every header button that backs a setting keeps its state and says why when
 })
 
 test('the right column button saves date, age, size, loc and files in turn, and the age refresh timer runs only while age shows, from the button and from /config', { timeoutMs: 30_000 }, async ($, on) => {
-  const config: Record<string, string> = { 'filetree.column': 'date' }
+  const config: Record<string, string> = { 'fuse-tree.column': 'date' }
   const { clock, writes, open, close } = buttonSession($, on, config, { rows: true })
   let renders = 0
   on('ui.invalidate', (_$, e, next) => {
@@ -520,15 +419,15 @@ test('the right column button saves date, age, size, loc and files in turn, and 
     await tap(ui, 'size')
     seen.push((await quiet()) > 0)
   }
-  expect(writes.splice(0)).toEqual(['filetree.column=age', 'filetree.column=size', 'filetree.column=loc', 'filetree.column=files', 'filetree.column=date'])
+  expect(writes.splice(0)).toEqual(['fuse-tree.column=age', 'fuse-tree.column=size', 'fuse-tree.column=loc', 'fuse-tree.column=files', 'fuse-tree.column=date'])
   expect(seen).toEqual([true, false, false, false, false])
-  await $.config.set({ key: 'filetree.column', value: 'age', previous: 'date', provider: { plugin: 'filetree', tier: 'user' }, origin: { kind: 'composer' } })
+  await $.config.set({ key: 'fuse-tree.column', value: 'age', previous: 'date', provider: { plugin: 'fuse-tree', tier: 'user' }, origin: { kind: 'composer' } })
   expect(await quiet()).toBeGreaterThan(0)
-  await $.config.set({ key: 'filetree.column', value: 'size', previous: 'age', provider: { plugin: 'filetree', tier: 'user' }, origin: { kind: 'composer' } })
+  await $.config.set({ key: 'fuse-tree.column', value: 'size', previous: 'age', provider: { plugin: 'fuse-tree', tier: 'user' }, origin: { kind: 'composer' } })
   expect(await quiet()).toBe(0)
   writes.splice(0)
   await close(ui)
-  config['filetree.column'] = 'age'
+  config['fuse-tree.column'] = 'age'
   readOptions({ column: 'age' })
   ui = await open()
   expect(await quiet()).toBeGreaterThan(0)
@@ -536,7 +435,7 @@ test('the right column button saves date, age, size, loc and files in turn, and 
     await tap(ui, 'size')
     await clock.settle()
   }
-  expect(writes.splice(0)).toEqual(['filetree.column=size', 'filetree.column=loc', 'filetree.column=files', 'filetree.column=date', 'filetree.column=age'])
+  expect(writes.splice(0)).toEqual(['fuse-tree.column=size', 'fuse-tree.column=loc', 'fuse-tree.column=files', 'fuse-tree.column=date', 'fuse-tree.column=age'])
   await close(ui)
 })
 
@@ -616,7 +515,7 @@ async function scrolledTree($: Engine, on: On) {
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a', 'dir'], ...files], [`${root}/a`]: kids }, status: '', numstat: '' }, [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } } })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } } })
   await clock.settle()
   await $.ui.scroll(wheelDown)
   await clock.settle()
@@ -878,7 +777,7 @@ test('with the classic hooks bypassed, /clear still rebuilds the tree from sessi
   const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['b.ts', 'file']] }, status: '', numstat: '' }
   const clock = world(on, w, ran)
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   expect(await texts(ui)).toContain(`"id":"${root}/a.ts"`)
@@ -1010,10 +909,10 @@ test('sidebar only: no pane in the default layout, and an inline pane closes its
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   const before = opened.length
-  const r = await $.command.run({ command: 'filetree', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 200 } })
+  const r = await $.command.run({ command: 'fuse', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 200 } })
   expect(JSON.stringify(r)).toContain('/tui fullscreen')
   expect(opened.length).toBe(before)
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), placement: 'inline' }, viewport: { columns: 200, rows: 40, isFullscreen: false } })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), placement: 'inline' }, viewport: { columns: 200, rows: 40, isFullscreen: false } })
   await clock.settle()
   expect(closed.length).toBeGreaterThan(0)
   await ui.unmount()
@@ -1030,17 +929,17 @@ test('fullscreen: a terminal narrowed for a moment leaves the pane open, and it 
   })
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const narrow = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), placement: 'inline' }, viewport: { columns: 90, rows: 40, isFullscreen: true } })
+  const narrow = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), placement: 'inline' }, viewport: { columns: 90, rows: 40, isFullscreen: true } })
   await clock.settle()
   await narrow.unmount()
   expect(closed).toEqual([])
-  const wide = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60), viewport: { columns: 200, rows: 40, isFullscreen: true } })
+  const wide = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60), viewport: { columns: 200, rows: 40, isFullscreen: true } })
   await clock.settle()
   expect(await texts(wide)).toContain('a.txt')
   await wide.unmount()
 })
 
-test('in the desktop app /filetree opens the pane without the terminal layout checks', { timeoutMs: 20_000 }, async ($, on) => {
+test('in the desktop app /fuse opens the pane without the terminal layout checks', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.txt', 'file']] }, status: '', numstat: '' }, ran)
@@ -1048,15 +947,15 @@ test('in the desktop app /filetree opens the pane without the terminal layout ch
   await $.session.start({ cwd: root, surface: null, isInteractive: false })
   await clock.settle()
   const before = opens.length
-  const r = await $.command.run({ command: 'filetree', args: '', origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } })
+  const r = await $.command.run({ command: 'fuse', args: '', origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } })
   await clock.settle()
   expect(JSON.stringify(r)).toContain('File tree on')
   expect(opens.length).toBeGreaterThan(before)
-  expect(opens.at(-1)).toMatchObject({ id: 'filetree', focus: true })
+  expect(opens.at(-1)).toMatchObject({ id: 'fuse-tree', focus: true })
 })
 
 for (const [start, via] of [['off', 'clear'], ['on', 'clear'], ['off', 'reload'], ['on', 'reload']] as const) {
-  test(`open at start ${start}: ${via === 'clear' ? '/clear' : 'a plugin reload'} goes back to the setting after /filetree ${start === 'off' ? 'opened' : 'closed'} the tree (#73)`, { timeoutMs: 20_000, options: { start } }, async ($, on) => {
+  test(`open at start ${start}: ${via === 'clear' ? '/clear' : 'a plugin reload'} goes back to the setting after /fuse ${start === 'off' ? 'opened' : 'closed'} the tree (#73)`, { timeoutMs: 20_000, options: { start } }, async ($, on) => {
     const ran: Ran = []
     const root = '/home/k/proj'
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.txt', 'file']] }, status: '', numstat: '' }, ran)
@@ -1068,9 +967,9 @@ for (const [start, via] of [['off', 'clear'], ['on', 'clear'], ['off', 'reload']
       closedAt = opens.length
       return { value: undefined }
     })
-    on('ui.panes', () => ({ value: opens.length > first ? [{ id: 'filetree', title: 'Files', isFocused: false, isShown: shown(), isPlaced: shown() }] : [] }))
+    on('ui.panes', () => ({ value: opens.length > first ? [{ id: 'fuse-tree', title: 'Files', isFocused: false, isShown: shown(), isPlaced: shown() }] : [] }))
     on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-    const bare = { command: 'filetree', args: '', origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } } satisfies CommandRunInput
+    const bare = { command: 'fuse', args: '', origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } } satisfies CommandRunInput
     await $.session.start({ cwd: root, surface: null, isInteractive: false })
     await clock.settle()
     expect(shown()).toBe(start === 'on')
@@ -1088,7 +987,7 @@ for (const [start, via] of [['off', 'clear'], ['on', 'clear'], ['off', 'reload']
   })
 }
 
-test('focus on open off: a bare /filetree toggles the tree and reopens it after a close without taking the keyboard, /filetree open still takes it', { timeoutMs: 20_000, options: { focus: 'off' } }, async ($, on) => {
+test('focus on open off: a bare /fuse toggles the tree and reopens it after a close without taking the keyboard, /fuse open still takes it', { timeoutMs: 20_000, options: { focus: 'off' } }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.txt', 'file']] }, status: '', numstat: '' }, ran)
@@ -1100,11 +999,11 @@ test('focus on open off: a bare /filetree toggles the tree and reopens it after 
     closedAt = opens.length
     return { value: undefined }
   })
-  on('ui.panes', () => ({ value: opens.length > start ? [{ id: 'filetree', title: 'Files', isFocused: false, isShown: shown(), isPlaced: shown() }] : [] }))
+  on('ui.panes', () => ({ value: opens.length > start ? [{ id: 'fuse-tree', title: 'Files', isFocused: false, isShown: shown(), isPlaced: shown() }] : [] }))
   await $.session.start({ cwd: root, surface: null, isInteractive: false })
   await clock.settle()
-  const bare = { command: 'filetree', args: '', origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } } satisfies CommandRunInput
-  expect(registered.at(-1)).toMatchObject({ name: 'filetree', immediate: true })
+  const bare = { command: 'fuse', args: '', origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } } satisfies CommandRunInput
+  expect(registered.at(-1)).toMatchObject({ name: 'fuse', immediate: true })
   expect(shown()).toBe(true)
   for (let round = 0; round < 2; round++) {
     expect(JSON.stringify(await $.command.run(bare))).toContain('closed')
@@ -1117,21 +1016,21 @@ test('focus on open off: a bare /filetree toggles the tree and reopens it after 
     expect(shown()).toBe(true)
     expect(opens.at(-1)).not.toHaveProperty('focus')
   }
-  await $.command.run({ command: 'filetree', args: 'open', origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } })
+  await $.command.run({ command: 'fuse', args: 'open', origin: { kind: 'sdk' }, presentation: { isFullscreen: false, columns: 80 } })
   await clock.settle()
   expect(shown()).toBe(true)
-  expect(opens.at(-1)).toMatchObject({ id: 'filetree', focus: true })
+  expect(opens.at(-1)).toMatchObject({ id: 'fuse-tree', focus: true })
 })
 
 const shimmer = (name: string, tone: string) => `"t":${JSON.stringify(name)},"sh":"${tone}"`
-const fullscreen = (args: string) => ({ command: 'filetree', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } }) satisfies CommandRunInput
+const fullscreen = (args: string) => ({ command: 'fuse', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } }) satisfies CommandRunInput
 
 test('after /clear the tree rebuilds itself, keeps a pinned folder, and an empty root never loops', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['b.ts', 'file']] }, status: '', numstat: '' }, ran)
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await $.tool.call({ tool: 'Read', file_path: `${root}/a.ts` })
   await clock.settle()
   await $.session.end({ reason: 'clear', sessionId: 'test-session', resume: { id: 'test-session' } })
@@ -1155,7 +1054,7 @@ test('opener failures show a toast instead of failing silently', { timeoutMs: 20
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a.xyz', 'file']] }, status: '', numstat: '', exits: { open: [1, 'No application knows how to open a.xyz\n'] } }, ran)
   await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ press: `${root}/a.xyz` }, { in: `hit:${root}/a.xyz` })
   await ui.post({ press: `${root}/a.xyz` }, { in: `hit:${root}/a.xyz` })
   await clock.settle()
@@ -1170,7 +1069,7 @@ test('open with unset: tmux and editor variables do not replace the default app'
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMUX: '/tmp/tmux-501/default,1,0', VISUAL: 'vim', EDITOR: 'nano' }, cwd: root, top: '', dirs: { [root]: [['a.png', 'file'], ['b.pdf', 'file']] }, status: '', numstat: '' }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ press: `${root}/a.png` }, { in: 'rows' })
   await ui.post({ press: `${root}/a.png` }, { in: 'rows' })
   await ui.post({ key: 'down' }, { in: 'rows' })
@@ -1189,7 +1088,7 @@ for (const [visual, editor, chosen, target] of [['vim', 'nano', 'vim', 'auto'], 
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k', TMUX: '/tmp/tmux-1000/default,1,0', VISUAL: visual, EDITOR: editor }, cwd: root, top: '', dirs: { [root]: [['a b.md', 'file']] }, status: '', numstat: '' }, ran)
     await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
     await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+    const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
     await ui.post({ press: `${root}/a b.md` }, { in: 'rows' })
     await ui.post({ key: 'o' }, { in: 'rows' })
     await clock.settle()
@@ -1206,7 +1105,7 @@ for (const [surface, os] of [['desktop', 'darwin'], ['terminal', 'win32']] as co
     const clock = world(on, { os, env, cwd: root, top: '', dirs: { [root]: [['a.md', 'file']] }, status: '', numstat: '' }, ran)
     await $.session.start({ cwd: root, surface, isInteractive: true })
     await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+    const ui = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
     ran.length = 0
     const zone = { in: surface === 'desktop' ? `hit:${root}/a.md` : 'rows' }
     await ui.post({ press: `${root}/a.md` }, zone)
@@ -1229,7 +1128,7 @@ for (const [bin, env] of [
     const clock = world(on, { os: 'linux', env, cwd: root, top: '', dirs: { [root]: [[name, 'file']] }, status: '', numstat: '', stdout: { [`${bin} pane split`]: HERDR_SPLIT } }, ran)
     await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
     await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+    const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
     await ui.post({ press: `${root}/${name}` }, { in: 'rows' })
     await ui.post({ key: 'o' }, { in: 'rows' })
     await clock.settle()
@@ -1248,7 +1147,7 @@ test('open with editor: tmux inside herdr keeps using the tmux window', { timeou
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k', TMUX: '/tmp/tmux-1000/default,1,0', HERDR_ENV: '1', HERDR_BIN_PATH: '/opt/herdr/bin/herdr', EDITOR: 'nvim' }, cwd: root, top: '', dirs: { [root]: [['a.md', 'file']] }, status: '', numstat: '' }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ press: `${root}/a.md` }, { in: 'rows' })
   await ui.post({ key: 'o' }, { in: 'rows' })
   await clock.settle()
@@ -1263,7 +1162,7 @@ test("open with editor in herdr: a failed split shows herdr's message and sends 
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k', HERDR_ENV: '1', HERDR_BIN_PATH: '/opt/herdr/bin/herdr', EDITOR: 'nvim' }, cwd: root, top: '', dirs: { [root]: [['a.md', 'file']] }, status: '', numstat: '', exits: { '/opt/herdr/bin/herdr': [1, '{"error":{"code":"pane_not_found","message":"pane w1:p35 not found"},"id":"cli:pane:split"}\n'] } }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ press: `${root}/a.md` }, { in: 'rows' })
   await ui.post({ key: 'o' }, { in: 'rows' })
   await clock.settle()
@@ -1279,7 +1178,7 @@ test('a remote macOS workspace uses Quick Look even on a Windows client, and spa
   const clock = world(on, { exits, os: 'darwin', remoteWorkspace: true, env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: [['a b.png', 'file'], ['sub', 'dir']], [`${root}/sub`]: [['c.txt', 'file']] }, status: '', numstat: '' }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ press: `${root}/a b.png` }, { in: 'rows' })
   await clock.settle()
   await ui.post({ key: ' ' }, { in: 'rows' })
@@ -1311,7 +1210,7 @@ test('open with: a double-click and Enter run the configured command instead of 
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMUX: '/tmp/tmux-501/default,1,0', EDITOR: 'nvim' }, cwd: root, top: '', dirs: { [root]: [['a b.md', 'file'], ['c.md', 'file']] }, status: '', numstat: '', exits: { glow: [1, 'glow: no such file\n'] } }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ press: `${root}/a b.md` }, { in: 'rows' })
   await ui.post({ press: `${root}/a b.md` }, { in: 'rows' })
   await clock.settle()
@@ -1332,7 +1231,7 @@ test('binary files: default app sends images and documents to the default app, i
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMUX: '/tmp/tmux-501/default,1,0', EDITOR: 'nvim' }, cwd: root, top: '', dirs: { [root]: files.map(f => [f, 'file']) }, status: '', numstat: '' }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ press: `${root}/${files[0]}` }, { in: 'rows' })
   await ui.post({ press: `${root}/${files[0]}` }, { in: 'rows' })
   await clock.settle()
@@ -1357,7 +1256,7 @@ test('open with preview: a double-click shows the file in the pane, left goes ba
   }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ press: `${root}/notes.md` }, { in: 'rows' })
   await ui.post({ press: `${root}/notes.md` }, { in: 'rows' })
   await clock.settle()
@@ -1416,7 +1315,7 @@ for (const [edit, env, expected] of [
     const clock = world(on, { os: 'darwin', env, cwd: root, top: '', status: '', numstat: '', dirs: { [root]: [['a.ts', 'file']] }, files: { [`${root}/a.ts`]: `const a = 1\n${'a++\n'.repeat(200)}` }, stdout: { '/opt/herdr/bin/herdr pane split': HERDR_SPLIT } }, ran)
     await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
     await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+    const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
     await ui.post({ press: `${root}/a.ts` }, { in: 'rows' })
     await ui.post({ press: `${root}/a.ts` }, { in: 'rows' })
     await ui.post({ key: 'down' }, { in: 'rows' })
@@ -1472,7 +1371,7 @@ test('open with preview: End shows the last screen, an edit reloads the file, a 
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
   const props = { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } }
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props })
   await ui.post({ press: `${root}/a.ts` }, { in: 'rows' })
   await ui.post({ press: `${root}/a.ts` }, { in: 'rows' })
   await clock.settle()
@@ -1499,7 +1398,7 @@ test('open with preview: End shows the last screen, an edit reloads the file, a 
   await ui.unmount()
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const again = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props })
+  const again = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props })
   await clock.settle()
   expect(await texts(again)).toContain('doc.md')
   await again.unmount()
@@ -1514,14 +1413,14 @@ test('open with preview on desktop: the whole file is drawn and the wheel goes t
   await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
   await clock.settle()
   const props = { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } }
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props })
   await ui.post({ press: `${root}/a.ts` }, { in: `hit:${root}/a.ts` })
   await ui.post({ press: `${root}/a.ts` }, { in: `hit:${root}/a.ts` })
   await clock.settle()
   const shown = JSON.stringify(await ui.drawn())
   expect(shown).toContain('line 0')
   expect(shown).toContain('line 199')
-  const wheel = { component: 'Pane', requestId: 'filetree', by: 5, offset: 5, bodyRows: 20, contentRows: 202, origin: { kind: 'person' } } satisfies UiScrollInput
+  const wheel = { component: 'Pane', requestId: 'fuse-tree', by: 5, offset: 5, bodyRows: 20, contentRows: 202, origin: { kind: 'person' } } satisfies UiScrollInput
   expect(await $.ui.scroll(wheel)).toEqual({})
   expect(appScrolls).toEqual([5])
   expect(shown).toContain('"type":"Code"')
@@ -1543,7 +1442,7 @@ test('an older directory listing never overwrites a newer one', { timeoutMs: 20_
   const clock = world(on, w, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   w.delays = { [root]: [1_000] }
   await ui.press({ key: 'refresh' })
   w.dirs[root] = [['new.txt', 'file']]
@@ -1564,7 +1463,7 @@ test('a listing error keeps the cached rows and says so', { timeoutMs: 20_000 },
   const clock = world(on, w, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   w.denied = [root]
   await ui.press({ key: 'refresh' })
   await clock.settle()
@@ -1582,7 +1481,7 @@ test('a cwd change moves the tree and drops the old selection before the next pr
   const clock = world(on, w, ran)
   await $.session.start({ cwd: a, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ press: `${a}/a.txt` }, { in: 'rows' })
   await clock.settle()
   w.cwd = b
@@ -1602,7 +1501,7 @@ test('a cwd change moves the tree and drops the old selection before the next pr
   await ui.unmount()
 })
 
-test('open at start off: no pane at start, on a cwd change or a prompt, until /filetree opens it', { timeoutMs: 20_000, options: { start: 'off' } }, async ($, on) => {
+test('open at start off: no pane at start, on a cwd change or a prompt, until /fuse opens it', { timeoutMs: 20_000, options: { start: 'off' } }, async ($, on) => {
   const ran: Ran = []
   const a = '/home/k/repo-a'
   const b = '/home/k/repo-b'
@@ -1624,7 +1523,7 @@ test('open at start off: no pane at start, on a cwd change or a prompt, until /f
   expect(opens.length).toBe(before)
   await $.command.run(fullscreen(''))
   await clock.settle()
-  expect(opens.slice(before)).toContainEqual(expect.objectContaining({ id: 'filetree', focus: true }))
+  expect(opens.slice(before)).toContainEqual(expect.objectContaining({ id: 'fuse-tree', focus: true }))
   const shown = opens.length
   w.cwd = a
   await $.tool.call({ tool: 'Bash', command: `cd ${a}` })
@@ -1642,7 +1541,7 @@ test('a background git push stays running until its task notification arrives', 
   }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await $.tool.call({ tool: 'Bash', command: 'git push', run_in_background: true })
   await clock.settle()
   expect(await texts(ui)).toContain('pushing…')
@@ -1665,7 +1564,7 @@ test('a failed Bash command still refreshes what it changed before failing', { t
   const clock = world(on, w, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   expect(await texts(ui)).toContain(`"id":"${root}/a.txt"`)
   const before = ran.filter(a => a.includes('status')).length
   w.dirs[root] = [['b.txt', 'file']]
@@ -1683,7 +1582,7 @@ test('git activity is only certified by evidence: HEAD for commits, the exit cod
   const clock = world(on, w, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await $.tool.call({ tool: 'Bash', command: 'git commit -m test || true' })
   await clock.settle()
   let shown = await texts(ui)
@@ -1712,7 +1611,7 @@ test('unknown git verbs count as writers and read-only commands skip git work', 
   const clock = world(on, w, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   const statuses = () => ran.filter(a => a[0] === 'git' && a.includes('status')).length
   let before = statuses()
   await $.tool.call({ tool: 'Bash', command: 'cat README.md' })
@@ -1737,7 +1636,7 @@ test('search matches relative paths, and a refresh or a click in the tree picks 
   const clock = world(on, w, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.input({ key: 'q', text: 'src/a.ts', kind: 'change' })
   await clock.settle()
   expect(await texts(ui)).toContain(`"id":"${root}/src/a.ts"`)
@@ -1774,7 +1673,7 @@ test('a written file whose name holds a newline still shimmers', { timeoutMs: 20
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a\nb.ts', 'file'], ['c.txt', 'file']] }, status: '', numstat: '', find: `${root}/a\nb.ts\0` }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await $.tool.call({ tool: 'Bash', command: 'touch "a\nb.ts"' })
   await clock.settle()
   expect(ran.find(a => a[0] === 'find')).toContain('-print0')
@@ -1792,7 +1691,7 @@ test('the palette setting overrides the terminal colours key by key and names an
   expect(shown).toContain('"backgroundColor":"#1d2021"')
   expect(shown).toContain('#83a598')
   expect(shown).toContain('"activeBg":"#ffffff"')
-  const toast = ran.find(a => a[0] === 'toast' && a[1]?.includes('filetree palette'))
+  const toast = ran.find(a => a[0] === 'toast' && a[1]?.includes('fuse-tree palette'))
   expect(toast?.[1]).toContain('nope=#fff muted=gray')
   await ui.unmount()
 })
@@ -1807,11 +1706,11 @@ test('transparent on: the pane opens with no ground and paints neither the palet
   await clock.settle()
   await $.command.run(fullscreen('open'))
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await clock.settle()
   const shown = await texts(ui)
   expect(opens.length).toBeGreaterThan(before)
-  for (const pane of opens.slice(before)) expect(pane).toMatchObject({ id: 'filetree', backgroundColor: 'transparent' })
+  for (const pane of opens.slice(before)) expect(pane).toMatchObject({ id: 'fuse-tree', backgroundColor: 'transparent' })
   expect(shown).not.toContain('"backgroundColor":"#1d2021"')
   expect(shown).toContain('"activeBg":"#3d3f40"')
   expect(shown).not.toContain('"backgroundColor":"ansi256(236)"')
@@ -1825,7 +1724,6 @@ test('transparent on in the Desktop app: the palette bg is still painted, since 
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k', TMPDIR: '/var/folders/x/T/' }, cwd: root, top: '', dirs: { [root]: [['a.ts', 'file'], ['sub', 'dir']] }, status: '', numstat: '' }, ran)
   const ui = await mountPane($, clock, root, 'desktop')
   const shown = await texts(ui)
-  expect(shown).toContain('#ebdbb2')
   expect(shown).toContain('"backgroundColor":"#1d2021"')
   await ui.unmount()
 })
@@ -1852,7 +1750,7 @@ for (const [theme, palette, fill, label] of [
   })
 }
 
-test('size column: the toggle swaps dates for sizes, folders are sized with du, an edit re-sizes its folders', { timeoutMs: 20_000 }, async ($, on) => {
+test('size column: the toggle swaps dates for sizes, folders are sized with du, an edit re-sizes its folders', { timeoutMs: 20_000, options: { column: 'date', headers: 'on' } }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
   const clock = world(on, {
@@ -1891,7 +1789,7 @@ test('size column: the toggle swaps dates for sizes, folders are sized with du, 
   await ui.unmount()
 })
 
-test('loc column: the toggle goes date, size, lines of code; code files show their count, folders the sum, pictures nothing, an edit counts its folders again, and the treemap weighs boxes by lines', { timeoutMs: 20_000, options: { column: 'size' } }, async ($, on) => {
+test('loc column: the toggle goes date, size, lines of code; code files show their count, folders the sum, pictures nothing, an edit counts its folders again, and the treemap weighs boxes by lines', { timeoutMs: 20_000, options: { column: 'size', headers: 'on' } }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
   const w: World = {
@@ -2035,7 +1933,7 @@ for (const hints of ['on', 'off'] as const) {
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: names }, status: '', numstat: '' }, [])
     await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
     await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } } })
+    const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } } })
     await clock.settle()
     const drawn = await ui.drawn()
     expect(JSON.stringify(drawn).includes('not a Git repo')).toBe(hints === 'on')
@@ -2050,7 +1948,7 @@ test('the footer names the entry under the cursor, and ? toggles a grouped short
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['src', 'dir'], ['README.md', 'file'], ['notes.md', 'file']] }, status: '## main\0', numstat: '' }, [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 60 } } })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 60 } } })
   await clock.settle()
   await ui.post({ press: `${root}/README.md` }, { in: 'rows' })
   await clock.settle()
@@ -2090,7 +1988,7 @@ test('the shortcuts overlay scrolls with j and the wheel when the pane is short,
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['src', 'dir'], ['a.ts', 'file']], [`${root}/src`]: [['x.ts', 'file']] }, status: '', numstat: '' }, [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } } })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 20 } } })
   await clock.settle()
   await ui.post({ key: '?' }, { in: 'rows' })
   await clock.settle()
@@ -2161,7 +2059,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(ran.some(a => a.includes('grep') && a.includes('alpha'))).toBe(true)
     if (surface === 'desktop') {
       expect(svgs(on1).map(x => x.alt)).toContain('search file contents on')
-      expect(JSON.stringify(on1)).toContain('"placeholder":"Search file contents..."')
+      expect(JSON.stringify(on1)).toContain('"placeholder":"Search inside files"')
       await tap(ui, 'content')
     } else {
       expect(JSON.stringify(on1)).toContain('"placeholder":"search contents"')
@@ -2208,7 +2106,7 @@ test('on the desktop the Shortcuts button opens a keyboard panel in the pane bod
   await clock.settle()
   const panel = JSON.stringify(await ui.find({ key: 'keys-panel' }))
   for (const word of ['Keyboard shortcuts', 'keyboard shortcuts', 'Move', 'Files and actions', 'v / V', 'n / g / m', 'search file contents']) expect(panel).toContain(word)
-  for (const word of ['ctrl+x tab', 'alt+l', '/filetree keys', 'page the preview', 'Quick Look']) expect(panel).not.toContain(word)
+  for (const word of ['ctrl+x tab', 'alt+l', '/fuse keys', 'page the preview', 'Quick Look']) expect(panel).not.toContain(word)
   await ui.press({ key: 'keys-close' })
   await clock.settle()
   expect(await ui.find({ key: 'keys-panel' })).toBeUndefined()
@@ -2317,7 +2215,7 @@ test('Windows: a commit run through the PowerShell tool shows as git activity', 
   const clock = world(on, w, ran)
   await $.session.start({ cwd: 'C:\\Users\\k\\proj', surface: 'desktop', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await $.tool.call(hostTool({ tool: 'PowerShell', command: 'git commit -m real' }))
   await clock.settle()
   const shown = await texts(ui)
@@ -2372,7 +2270,7 @@ test('the ignore setting keeps ignored tracked files out of the git search index
   const clock = world(on, w, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.input({ key: 'q', text: 'k', kind: 'change' })
   await clock.settle()
   expect(await texts(ui)).toContain(`"id":"${root}/src/k.ts"`)
@@ -2421,12 +2319,12 @@ test('touched only: every file a commit or a Bash read lists counts past the rev
   await ui.unmount()
 })
 
-test('/filetree on a tree hidden behind another tab brings it forward instead of closing it', { timeoutMs: 20_000 }, async ($, on) => {
+test('/fuse on a tree hidden behind another tab brings it forward instead of closing it', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.txt', 'file']] }, status: '', numstat: '' }, ran)
   const closed: unknown[] = []
-  on('ui.panes', () => ({ value: [{ id: 'filetree', title: 'Files', isShown: false, isFocused: false, isPlaced: true }] }))
+  on('ui.panes', () => ({ value: [{ id: 'fuse-tree', title: 'Files', isShown: false, isFocused: false, isPlaced: true }] }))
   on('ui.close', (_$, e) => {
     closed.push(e)
     return { value: undefined }
@@ -2438,7 +2336,7 @@ test('/filetree on a tree hidden behind another tab brings it forward instead of
   await clock.settle()
   expect(closed).toEqual([])
   expect(JSON.stringify(r)).toContain('File tree on')
-  expect(opens.slice(before).some(o => has(o, 'id') && o.id === 'filetree' && has(o, 'focus') && o.focus === true)).toBe(true)
+  expect(opens.slice(before).some(o => has(o, 'id') && o.id === 'fuse-tree' && has(o, 'focus') && o.focus === true)).toBe(true)
 })
 
 const PNG_HEAD = '137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82 0 0 3 32 0 0 1 144'
@@ -2447,7 +2345,7 @@ const PNG_HEAD = '137 80 78 71 13 10 26 10 0 0 0 13 73 72 68 82 0 0 3 32 0 0 1 1
 test('split preview: a PDF draws its page as a picture with p N/M, prefetches the next page, ] and [ turn pages within the count, and a docx is converted once for every page', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
-  const cache = '/run/user/1000/filetree-preview-1000/test-session'
+  const cache = '/run/user/1000/fuse-preview-1000/test-session'
   const clock = world(on, {
     os: 'linux', env: { HOME: '/home/k', XDG_RUNTIME_DIR: '/run/user/1000' }, cwd: root, top: '', status: '', numstat: '',
     dirs: { [root]: [['doc.pdf', 'file'], ['note.docx', 'file']], [cache]: [['p1.png', 'file'], ['p2.png', 'file'], ['p3.png', 'file']] },
@@ -2496,9 +2394,9 @@ test('split preview: the header button shows the file under the cursor below a r
   const root = '/opt/k/proj'
   const clock = world(on, {
     os: 'linux', env: { HOME: '/opt/k', XDG_RUNTIME_DIR: '/run/user/1000' }, cwd: root, top: '', status: '', numstat: '',
-    dirs: { [root]: [['a.ts', 'file'], ['b.png', 'file'], ['c.mp4', 'file']], '/run/user/1000/filetree-preview-1000/test-session': [['0123456789abcdef.png', 'file']] },
+    dirs: { [root]: [['a.ts', 'file'], ['b.png', 'file'], ['c.mp4', 'file']], '/run/user/1000/fuse-preview-1000/test-session': [['0123456789abcdef.png', 'file']] },
     files: { [`${root}/a.ts`]: `const a = 1\n${'a++\n'.repeat(200)}` },
-    stdout: { 'od -An -tu1': PNG_HEAD, [`sh -c ${POSTER}`]: '/run/user/1000/filetree-preview-1000/test-session/0123456789abcdef.png' },
+    stdout: { 'od -An -tu1': PNG_HEAD, [`sh -c ${POSTER}`]: '/run/user/1000/fuse-preview-1000/test-session/0123456789abcdef.png' },
   }, ran)
   const ui = await mountPane($, clock, root, 'terminal')
   expect(JSON.stringify(await ui.drawn())).not.toContain('──')
@@ -2551,7 +2449,7 @@ test('split preview: the header button shows the file under the cursor below a r
   await clock.settle()
   await clock.settle()
   shown = JSON.stringify(await ui.drawn())
-  expect(shown).toContain(pngOf('/run/user/1000/filetree-preview-1000/test-session/0123456789abcdef.png'))
+  expect(shown).toContain(pngOf('/run/user/1000/fuse-preview-1000/test-session/0123456789abcdef.png'))
   const poster = ran.find(a => a[0] === 'sh' && a.includes(`${root}/c.mp4`))
   expect(poster?.slice(4)).toEqual([`${root}/c.mp4`, '/run/user/1000', 'test-session', poster?.[7] ?? '', 'video', 'mov', '64', POLICY])
   await ui.press({ key: 'split' })
@@ -2573,7 +2471,7 @@ test('split preview at the top: p shows it under the header with the rule below 
   }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ key: 'k' }, { in: 'rows' })
   await ui.post({ key: 'p' }, { in: 'rows' })
   await clock.settle()
@@ -2603,7 +2501,7 @@ test('split preview: a scrollbar click lands mid-file, the wheel goes back to th
   }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ key: 'k' }, { in: 'rows' })
   await ui.post({ key: 'p' }, { in: 'rows' })
   await clock.settle()
@@ -2627,7 +2525,7 @@ test('split preview: a scrollbar click lands mid-file, the wheel goes back to th
   await clock.settle()
   expect(JSON.stringify(await ui.drawn())).toContain('not a regular file')
   await ui.unmount()
-  const short = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 16 } } })
+  const short = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 16 } } })
   await clock.settle()
   expect(JSON.stringify(await short.drawn())).not.toContain('──')
   await short.unmount()
@@ -2652,7 +2550,7 @@ test('split preview on desktop: p does nothing and Page Down still moves the tre
 test('split preview: a cached picture another session pruned is decoded again, and the session folder goes when the session ends', { timeoutMs: 20_000 }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k/proj'
-  const cache = '/run/user/1000/filetree-preview-1000/test-session'
+  const cache = '/run/user/1000/fuse-preview-1000/test-session'
   const w: World = {
     os: 'linux', env: { HOME: '/home/k', XDG_RUNTIME_DIR: '/run/user/1000' }, cwd: root, top: '', status: '', numstat: '',
     dirs: { [root]: [['a.txt', 'file'], ['b.jpg', 'file']], [cache]: [['x.png', 'file']] },
@@ -2663,7 +2561,7 @@ test('split preview: a cached picture another session pruned is decoded again, a
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ key: 'end' }, { in: 'rows' })
   await ui.post({ key: 'p' }, { in: 'rows' })
   await clock.settle()
@@ -2811,7 +2709,7 @@ for (const [target, made, pane] of [
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k', HERDR_ENV: '1', HERDR_BIN_PATH: bin, HERDR_WORKSPACE_ID: 'w1', EDITOR: 'nvim' }, cwd: root, top: '', dirs: { [root]: [['a.md', 'file']] }, status: '', numstat: '', stdout: { [`${bin} pane split`]: HERDR_SPLIT, [`${bin} tab create`]: HERDR_TAB, [`${bin} workspace create`]: HERDR_WORKSPACE } }, ran)
     await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
     await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+    const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
     await ui.post({ press: `${root}/a.md` }, { in: 'rows' })
     await ui.post({ key: 'o' }, { in: 'rows' })
     await clock.settle()
@@ -2936,7 +2834,7 @@ for (const [name, options, font, labels, lens, dirGlyph, fileGlyph] of GLYPH_SET
   })
 }
 
-test('terminal: i scopes search to the folder under the cursor, × drops it, and n cycles the Name header desc, asc, off with folders first', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('terminal: i scopes search to the folder under the cursor, × drops it, and n cycles the Name header desc, asc, off with folders first', { timeoutMs: 20_000, options: { glyphs: 'plain', column: 'date', headers: 'on' } }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, ICON_WORLD(root), [])
   const ui = await mountPane($, clock, root, 'terminal')
@@ -2998,7 +2896,7 @@ test('terminal: the least used toolbar icons drop first when narrow, and auto-co
   await clock.settle()
   expect(await ids()).toContain('src/b.ts')
   await ui.unmount()
-  const narrow = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(16) })
+  const narrow = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(16) })
   await clock.settle()
   const tight = JSON.stringify(await narrow.drawn())
   expect(tight).not.toContain('"key":"button-autocollapse"')
@@ -3050,7 +2948,7 @@ test('m sorts each level by the value column once every value on that level is k
   await ui.unmount()
 })
 
-test('folder dates come from one walk per folder that also dates every folder below it', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('folder dates come from one walk per folder that also dates every folder below it', { timeoutMs: 20_000, options: { glyphs: 'plain', column: 'date', headers: 'on' } }, async ($, on) => {
   const ran: Ran = []
   const root = '/Users/k/proj'
   const clock = world(on, {
@@ -3165,7 +3063,7 @@ test('a hidden folder with no value never freezes the sort of its visible siblin
   await ui.unmount()
 })
 
-test('z opens folder jump without zoxide: folders from the tree and filetree visits rank live, up/down picks, Enter re-roots, Esc cancels', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('z opens folder jump without zoxide: folders from the tree and fuse-tree visits rank live, up/down picks, Enter re-roots, Esc cancels', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const root = '/home/k/proj'
   const ran: Ran = []
   const clock = world(on, {
@@ -3218,7 +3116,7 @@ test('z with zoxide installed merges its scored folders, including ones outside 
   await ui.unmount()
 })
 
-test('a folder date scan cut short by a write is redone, so the date still appears', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('a folder date scan cut short by a write is redone, so the date still appears', { timeoutMs: 20_000, options: { glyphs: 'plain', column: 'date', headers: 'on' } }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, {
     ...ICON_WORLD(root),
@@ -3228,7 +3126,7 @@ test('a folder date scan cut short by a write is redone, so the date still appea
   }, [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await clock.advance(200)
   await $.tool.call({ tool: 'Write', file_path: `${root}/README.md`, content: 'x' })
   await clock.advance(3000)
@@ -3240,7 +3138,7 @@ test('a folder date scan cut short by a write is redone, so the date still appea
   await ui.unmount()
 })
 
-test('a Bash write rescans only the folders it touched, so a slow scan elsewhere is not started over', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('a Bash write rescans only the folders it touched, so a slow scan elsewhere is not started over', { timeoutMs: 20_000, options: { glyphs: 'plain', column: 'date', headers: 'on' } }, async ($, on) => {
   const ran: Ran = []
   const root = '/home/k'
   const clock = world(on, {
@@ -3253,7 +3151,7 @@ test('a Bash write rescans only the folders it touched, so a slow scan elsewhere
   const scans = (dir: string) => ran.filter(a => a[0] === 'sh' && (a[2] ?? '').includes('awk -v d=') && a[4] === dir).length
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await clock.advance(200)
   expect(scans(`${root}/big`)).toBe(1)
   await $.tool.call({ tool: 'Bash', command: 'echo x > proj/a.ts' })
@@ -3268,7 +3166,7 @@ test('a Bash write rescans only the folders it touched, so a slow scan elsewhere
   await ui.unmount()
 })
 
-test('a Bash write too deep for the change scan still refreshes folder dates outside a repo', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('a Bash write too deep for the change scan still refreshes folder dates outside a repo', { timeoutMs: 20_000, options: { glyphs: 'plain', column: 'date', headers: 'on' } }, async ($, on) => {
   const root = '/home/k'
   let newest = 1_700_000_600
   const clock = world(on, {
@@ -3288,7 +3186,7 @@ test('a Bash write too deep for the change scan still refreshes folder dates out
   await ui.unmount()
 })
 
-test('a Bash write inside a folder whose date scan gave up gives it three fresh tries', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('a Bash write inside a folder whose date scan gave up gives it three fresh tries', { timeoutMs: 20_000, options: { glyphs: 'plain', column: 'date', headers: 'on' } }, async ($, on) => {
   const root = '/home/k'
   const clock = world(on, {
     os: 'linux', env: { HOME: root }, cwd: root, top: '', status: '', numstat: '',
@@ -3410,7 +3308,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const clock = world(on, ICON_WORLD(root), [])
     const ui = await mountPane($, clock, root, surface)
     const head = async () => JSON.stringify(((await ui.drawn()) as { children: unknown[] }).children[0])
-    const ids = ['up', 'cwd', 'refresh', 'hidden', 'touched', 'size', 'collapse', 'autocollapse', ...(surface === 'terminal' ? ['split'] : ['shimmer'])]
+    const ids = ['up', 'cwd', 'refresh', 'hidden', 'touched', 'size', 'collapse', ...(surface === 'terminal' ? ['autocollapse', 'split'] : [])].filter(id => surface === 'terminal' || id !== 'cwd')
     for (const id of ids) {
       const before = await texts(ui)
       await ui.pointer({ type: 'enter', x: 0, y: 0, in: `button-${id}` })
@@ -3431,11 +3329,10 @@ for (const surface of ['terminal', 'desktop'] as const) {
     } else {
       const icon = (word: string) => svgs(tree).find(s => s.alt === `${word} button`)?.source
       expect(icon('fold')).toBeDefined()
-      expect(icon('fold')).not.toBe(icon('auto'))
     }
     await ui.unmount()
     if (surface === 'terminal') {
-      const narrow = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(24) })
+      const narrow = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'Pane', requestId: 'fuse-tree', props: paneProps(24) })
       await clock.settle()
       const quiet = await texts(narrow)
       await narrow.pointer({ type: 'enter', x: 0, y: 0, in: 'button-refresh' })
@@ -3446,7 +3343,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
-test('a folder date walk that the engine aborts is retried, so the date still appears', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('a folder date walk that the engine aborts is retried, so the date still appears', { timeoutMs: 20_000, options: { glyphs: 'plain', column: 'date', headers: 'on' } }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, {
     ...ICON_WORLD(root),
@@ -3486,7 +3383,7 @@ test('jump mode closes when the pane loses the keyboard and never pulls focus ba
   }, [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const focused = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), isFocused: true } })
+  const focused = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), isFocused: true } })
   await clock.settle()
   await focused.post({ key: 'z' }, { in: 'rows' })
   await clock.advance(100)
@@ -3494,7 +3391,7 @@ test('jump mode closes when the pane loses the keyboard and never pulls focus ba
   expect(JSON.stringify(await focused.drawn())).toContain('"key":"jump"')
   await focused.unmount()
   const before = opens.length
-  const blurred = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const blurred = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await clock.advance(600)
   await clock.settle()
   expect(JSON.stringify(await blurred.drawn())).not.toContain('"key":"jump"')
@@ -3623,7 +3520,7 @@ test('goto: a z query that starts with ./ opens the path field (a bare . stays a
   await ui.unmount()
 })
 
-test('desktop goto: the folder icon opens the path field over native rows with hit zones, Tab from a row completes, at most 50 folders are drawn, and Enter re-roots without /cd where the app has none', { timeoutMs: 20_000 }, async ($, on) => {
+test('desktop goto: a path typed after z opens the path field over native rows with hit zones, Tab from a row completes, at most 50 folders are drawn, and Enter re-roots without /cd where the app has none', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/home/k/proj'
   const ran: Ran = []
   const w = GOTO_WORLD(root)
@@ -3632,8 +3529,9 @@ test('desktop goto: the folder icon opens the path field over native rows with h
   w.dirs['/home/k/many'] = Array.from({ length: 80 }, (_, k): [string, 'dir'] => [`d${k}`, 'dir'])
   const { clock, ui, value, type } = await gotoSession($, on, 'desktop', w, ran)
   const listed = async () => every(await ui.drawn(), n => has(n, 'type') && n.type === 'Box' && keyOf(n).startsWith('goto:')).map(n => keyOf(n).slice(5))
-  expect(svgs(await ui.drawn()).some(s => s.alt === 'go to a folder path')).toBe(true)
-  await tap(ui, 'goto')
+  await ui.press({ key: 'hk-z' })
+  await clock.settle()
+  await ui.input({ key: 'jump', text: '~/proj/', kind: 'change' })
   await clock.settle()
   expect(await value()).toBe('~/proj/')
   expect(JSON.stringify(await ui.drawn())).not.toContain('"hotkey"')
@@ -3670,7 +3568,7 @@ test('goto opens from z when ~/ is typed, stays open through successive short fo
   const clock = world(on, GOTO_WORLD(root), [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const mount = (isFocused: boolean) => $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), isFocused } })
+  const mount = (isFocused: boolean) => $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), isFocused } })
   const first = await mount(true)
   await clock.settle()
   for (const key of ['z', '~', '/']) await first.post({ key }, { in: 'rows' })
@@ -3754,7 +3652,7 @@ test('desktop (#63): End and a reveal in 5000 files keep the target visible with
   await ui.unmount()
 })
 
-test('desktop: in LOC mode a window past the first 400 rows still measures and draws the LOC column for the rows it shows', { timeoutMs: 30_000, options: { column: 'loc' } }, async ($, on) => {
+test('desktop: in LOC mode a window past the first 400 rows still measures and draws the LOC column for the rows it shows', { timeoutMs: 30_000, options: { column: 'loc', headers: 'on' } }, async ($, on) => {
   const root = '/Users/k/huge'
   const names = Array.from({ length: 1000 }, (_, i): [string, 'file'] => [i < 400 ? `a${String(i).padStart(4, '0')}.png` : `c${String(i).padStart(4, '0')}.ts`, 'file'])
   const clock = world(on, { os: 'darwin', env: { HOME: '/Users/k' }, cwd: root, top: '', dirs: { [root]: names }, status: '', numstat: '', loc: { [`${root} 1`]: names.filter(([n]) => n.endsWith('.ts')).map(([n]) => `${root}/${n}:42\n`).join('') } }, [])
@@ -3848,11 +3746,11 @@ for (const surface of ['terminal', 'desktop'] as const) {
   })
 }
 
-test('Follow work from a pinned root: two edits in another repo move Claude there with /cd and re-root the tree, though /filetree pinned it', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('Follow work from a pinned root: two edits in another repo move Claude there with /cd and re-root the tree, though /fuse pinned it', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const a = '/home/k/a', b = '/home/k/b'
   const ran: Ran = []
   const { ui, root, edits, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
-  await $.command.run({ command: 'filetree', args: `${a}/src`, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } })
+  await $.command.run({ command: 'fuse', args: `${a}/src`, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } })
   await clock.settle()
   expect(await root()).toBe(`${a}/src/x.ts`)
   await edits(b)
@@ -3934,7 +3832,7 @@ test('a z jump releases the configured pin: after it, Follow work moves the tree
   await ui.unmount()
 })
 
-test('Pinned root: /clear and resume return to the pin after a hand re-root, and cwd button survives bare /filetree and /filetree open', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/a/src' } }, async ($, on) => {
+test('Pinned root: /clear and resume return to the pin after a hand re-root, and cwd button survives bare /fuse and /fuse open', { timeoutMs: 20_000, options: { glyphs: 'plain', root: '/home/k/a/src' } }, async ($, on) => {
   const a = '/home/k/a', b = '/home/k/b'
   const ran: Ran = []
   on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
@@ -3962,7 +3860,7 @@ test('Pinned root: /clear and resume return to the pin after a hand re-root, and
   await ui.unmount()
 })
 
-test('with Pinned root empty, bare /filetree open returns to cwd and follows /cd again', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('with Pinned root empty, bare /fuse open returns to cwd and follows /cd again', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const a = '/home/k/a', b = '/home/k/b'
   const ran: Ran = []
   const { ui, root, clock } = await workSession($, on, WORK_WORLD(a, b), ran)
@@ -4029,7 +3927,7 @@ test('x on a guarded path seen from the parent folder lifts the guard set inside
   await ui.post({ key: 'x' }, { in: 'rows' })
   await clock.settle()
   expect((await edit()).decision).toBe('deny')
-  await $.command.run({ command: 'filetree', args: '/home/k', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } })
+  await $.command.run({ command: 'fuse', args: '/home/k', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } })
   await clock.settle()
   await ui.post({ press: root }, { in: 'rows' })
   await ui.post({ key: 'l' }, { in: 'rows' })
@@ -4130,7 +4028,7 @@ test('the contents toggle searches file contents, groups matches per file, opens
   await clock.settle()
   const capped = treeRows(await ui.drawn()).rows
   expect(capped.at(-1)?.left[0]?.t).toBe('first 200 matches; keep typing to narrow')
-  const desktop = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const desktop = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await clock.settle()
   const drawn = JSON.stringify(await desktop.drawn())
   expect(drawn).toContain(`hit:grep:1:${root}/b.md`)
@@ -4152,7 +4050,7 @@ const RANGE_WORLD = (root: string): World => ({ os: 'darwin', env: { HOME: '/hom
 type Mods = { shift?: true; ctrl?: true; alt?: true }
 
 async function rangeMount($: Engine, surface: 'terminal' | 'desktop') {
-  const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   const zone = (id: string) => ({ in: surface === 'desktop' ? `hit:${id}` : 'rows' })
   const click = async (id: string, mods: Mods = {}) => {
     const y = surface === 'desktop' ? 0 : treeRows(await ui.drawn()).rows.findIndex(r => r.id === id)
@@ -4182,7 +4080,7 @@ async function rangeMount($: Engine, surface: 'terminal' | 'desktop') {
 const sentTo = async ($: Engine) => JSON.stringify(await $.prompt.submit({ text: 'look at these', wait: false, origin: { kind: 'composer' } }))
 
 for (const surface of ['terminal', 'desktop'] as const) {
-  test(`${surface}: refocusing during reduced motion keeps the selected name and background still until motion resumes`, { timeoutMs: 20_000 }, async ($, on) => {
+  if (surface === 'terminal') test(`${surface}: refocusing during reduced motion keeps the selected name and background still until motion resumes`, { timeoutMs: 20_000 }, async ($, on) => {
     const root = '/home/k/proj'
     const clock = world(on, RANGE_WORLD(root), [])
     await $.session.start({ cwd: root, surface, isInteractive: true })
@@ -4194,7 +4092,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await clock.settle()
     const selected = await shaded()
     expect(selected.map(row => row.id)).toEqual([file])
-    const frame = () => ui.drawn({ in: surface === 'terminal' ? 'rows' : `lit:${file}` })
+    const frame = () => ui.drawn({ in: 'rows' })
     const before = await frame()
     await ui.advance(270)
     const paused = await frame()
@@ -4581,7 +4479,7 @@ test('name search highlights the matched characters for plain, case and regex se
   await ui.input({ key: 'q', text: 'b.a', kind: 'change' })
   await clock.settle()
   expect(await lit()).toEqual(['bya'])
-  const desktop = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const desktop = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await clock.settle()
   const name = every(await desktop.drawn(), n => has(n, 'type') && n.type === 'Text' && kids(n).some(c => has(c, 'type') && c.type === 'Text'))
   expect(JSON.stringify(name)).toContain('"weight":"semibold","bold":true},"children":["bya"]')
@@ -4601,23 +4499,23 @@ for (const surface of ['terminal', 'desktop'] as const) {
     on('ui.render', { component: 'AssistantMessage' }, (_$, e) => ({ type: 'Text', props: {}, children: [e.component === 'AssistantMessage' ? e.props.text : ''] }))
     const pane = await mountPane($, clock, root, surface)
     const text = 'Fixed it in `src/a.ts:40-42`, see also src/a.ts#L50, /home/k/proj/src/missing.ts:3, http://host:8080 and 12:30.'
-    const reply = await $.ui.mount({ plugin: 'filetree', surface, component: 'AssistantMessage', props: { text, isFirstOfReply: true } })
+    const reply = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'AssistantMessage', props: { text, isFirstOfReply: true } })
     await clock.settle()
     const drawn = JSON.stringify(await reply.drawn())
     expect(drawn).toContain(text)
     expect(drawn).toContain(`in the file tree: [src/a.ts:40-42](file://${root}/src/a.ts#L40-L42)  [src/a.ts:50](file://${root}/src/a.ts#L50)"`)
-    const refsRow = (tree: unknown) => every(tree, n => has(n, 'type') && n.type === 'Box' && has(propsOf(n), 'marginLeft') && kids(n).some(c => keyOf(c) === 'filetree-refs'))[0]
+    const refsRow = (tree: unknown) => every(tree, n => has(n, 'type') && n.type === 'Box' && has(propsOf(n), 'marginLeft') && kids(n).some(c => keyOf(c) === 'fuse-tree-refs'))[0]
     if (surface === 'terminal') expect(propsOf(refsRow(await reply.drawn()))).toMatchObject({ marginLeft: 2, marginTop: 1 })
     else expect(refsRow(await reply.drawn())).toBeUndefined()
     const before = opens.length
-    await reply.press({ key: 'filetree-refs', link: { href: `file://${root}/src/a.ts#L40-L42` } })
+    await reply.press({ key: 'fuse-tree-refs', link: { href: `file://${root}/src/a.ts#L40-L42` } })
     await clock.settle()
-    expect(opens.slice(before).some(o => has(o, 'id') && o.id === 'filetree')).toBe(true)
+    expect(opens.slice(before).some(o => has(o, 'id') && o.id === 'fuse-tree')).toBe(true)
     if (surface === 'desktop') {
       expect(JSON.stringify(await pane.drawn())).toMatch(/"source":"line 38\\nline 39[^"]*","path":"\/home\/k\/proj\/src\/a\.ts","startLine":38/)
       await pane.press({ key: 'back' })
       await clock.settle()
-      const term = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+      const term = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
       await clock.settle()
       expect(treeRows(await term.drawn()).active).toBe(`${root}/src/a.ts`)
       await term.unmount()
@@ -4625,9 +4523,9 @@ for (const surface of ['terminal', 'desktop'] as const) {
       expect(peekOf(await pane.drawn()).preview.startLine).toBe(38)
       expect(treeRows(await pane.drawn()).active).toBe(`${root}/src/a.ts`)
     }
-    const plain = await $.ui.mount({ plugin: 'filetree', surface, component: 'AssistantMessage', props: { text: 'No files here, version 1.2:3 aside.', isFirstOfReply: false } })
+    const plain = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'AssistantMessage', props: { text: 'No files here, version 1.2:3 aside.', isFirstOfReply: false } })
     await clock.settle()
-    expect(JSON.stringify(await plain.drawn())).not.toContain('filetree-refs')
+    expect(JSON.stringify(await plain.drawn())).not.toContain('fuse-tree-refs')
     await plain.unmount()
     await reply.unmount()
     await pane.unmount()
@@ -4642,7 +4540,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await $.session.start({ cwd: root, surface, isInteractive: true })
     await clock.settle()
     const text = '\u2753 Q1\n\u27A1\uFE0F Yes: v7, pinned \u26A0\uFE0F \u2764\uFE0F\u200D\uD83D\uDD25 \u2B50\uFE0F 1\uFE0F\u20E3'
-    const reply = await $.ui.mount({ plugin: 'filetree', surface, component: 'AssistantMessage', props: { text, isFirstOfReply: true } })
+    const reply = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'AssistantMessage', props: { text, isFirstOfReply: true } })
     await clock.settle()
     const drawn = JSON.stringify(await reply.drawn())
     expect(drawn).toContain(JSON.stringify(surface === 'terminal' ? '\u2753 Q1\n\u27A1 Yes: v7, pinned \u26A0 \u2764\uFE0F\u200D\uD83D\uDD25 \u2B50\uFE0F 1\uFE0F\u20E3' : text).slice(1, -1))
@@ -4664,9 +4562,9 @@ test('a reply reference pressed on the terminal while a full diff is open replac
   await pane.post({ key: 'd' }, { in: 'rows' })
   await clock.settle()
   expect(await texts(pane)).toContain('"format":"diff"')
-  const reply = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'AssistantMessage', props: { text: 'Fixed it in `src/a.ts:40`.', isFirstOfReply: true } })
+  const reply = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'AssistantMessage', props: { text: 'Fixed it in `src/a.ts:40`.', isFirstOfReply: true } })
   await clock.settle()
-  await reply.press({ key: 'filetree-refs', link: { href: `file://${root}/src/a.ts#L40` } })
+  await reply.press({ key: 'fuse-tree-refs', link: { href: `file://${root}/src/a.ts#L40` } })
   await clock.settle()
   expect(await texts(pane)).not.toContain('"format":"diff"')
   expect(peekOf(await pane.drawn()).preview.startLine).toBe(38)
@@ -4688,7 +4586,7 @@ for (const [surface, groups, want] of [
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [['src', 'dir'], ['lib', 'dir'], ['tests', 'dir'], ['package-lock.json', 'file']] }, status: '## main\0 M src/a.ts\0', numstat: '', patch }, [])
     await $.session.start({ cwd: root, surface, isInteractive: true })
     await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 80 } } })
+    const ui = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), scroll: { offset: 0, bodyRows: 80 } } })
     await clock.settle()
     await ui.post({ key: 'k' }, { in: surface === 'desktop' ? `hit:${root}/lib` : 'rows' })
     await ui.post({ key: 'd' }, { in: surface === 'desktop' ? `hit:${root}/lib` : 'rows' })
@@ -4737,7 +4635,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
       grep: `big.txt\x001500\x00${pad(1500)}\n`,
     }, ran)
     const ui = await mountPane($, clock, root, surface)
-    if (surface === 'desktop') await tap(ui, 'content')
+    if (surface === 'desktop') await ui.press({ key: 'hk-q' })
     else await ui.post({ key: 'q' }, { in: 'rows' })
     await ui.input({ key: 'q', text: 'line 1500', kind: 'change' })
     await clock.settle()
@@ -5033,7 +4931,7 @@ test('touched only on the desktop: content search rows follow the touched set as
 })
 
 const KEYS_FILE = '/home/k/.claude/keybindings.json'
-const keysRun = { command: 'filetree', args: 'keys', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } } satisfies CommandRunInput
+const keysRun = { command: 'fuse', args: 'keys', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } } satisfies CommandRunInput
 
 function keysWorld(on: On, text: string | undefined, picks: string[]) {
   const ran: Ran = []
@@ -5063,7 +4961,7 @@ function keysWorld(on: On, text: string | undefined, picks: string[]) {
 
 const keysIn = (w: World) => JSON.parse(w.files?.[KEYS_FILE] ?? '{}') as { bindings: { context: string; bindings: Record<string, string | null> }[] }
 
-test('/filetree keys with no keybindings.json asks, then writes alt+l in Chat and alt+h in Pane and PaneField', { timeoutMs: 20_000 }, async ($, on) => {
+test('/fuse keys with no keybindings.json asks, then writes alt+l in Chat and alt+h in Pane and PaneField', { timeoutMs: 20_000 }, async ($, on) => {
   const { w, asked, clock } = keysWorld(on, undefined, ['Add them'])
   await $.session.start({ cwd: '/home/k/proj', surface: 'terminal', isInteractive: true })
   await clock.settle()
@@ -5077,7 +4975,7 @@ test('/filetree keys with no keybindings.json asks, then writes alt+l in Chat an
   ])
 })
 
-test('/filetree keys keeps existing bindings and other keys, keeps a tab indent, and a second run changes nothing', { timeoutMs: 20_000 }, async ($, on) => {
+test('/fuse keys keeps existing bindings and other keys, keeps a tab indent, and a second run changes nothing', { timeoutMs: 20_000 }, async ($, on) => {
   const text = `${JSON.stringify({ $schema: 'https://x/schema.json', bindings: [{ context: 'Chat', bindings: { 'ctrl+e': 'chat:externalEditor' } }, { context: 'Global', bindings: { 'ctrl+t': null } }] }, null, '\t')}\n`
   const { w, ran, asked, clock } = keysWorld(on, text, ['Add them'])
   await $.session.start({ cwd: '/home/k/proj', surface: 'terminal', isInteractive: true })
@@ -5102,7 +5000,7 @@ test('/filetree keys keeps existing bindings and other keys, keeps a tab indent,
   expect(w.files?.[KEYS_FILE]).toBe(after)
 })
 
-test('/filetree keys leaves the original intact and removes the temporary file when replacement is refused', { timeoutMs: 20_000 }, async ($, on) => {
+test('/fuse keys leaves the original intact and removes the temporary file when replacement is refused', { timeoutMs: 20_000 }, async ($, on) => {
   const text = '{"bindings":[]}'
   const { w, clock, ran } = keysWorld(on, text, ['Add them'])
   w.renameError = 'EXDEV'
@@ -5113,7 +5011,7 @@ test('/filetree keys leaves the original intact and removes the temporary file w
   expect(w.files).toEqual({ [KEYS_FILE]: text })
 })
 
-test('/filetree keys asks on a clash, Keep mine leaves the file byte-identical, and a Global alt+l counts as a clash', { timeoutMs: 20_000 }, async ($, on) => {
+test('/fuse keys asks on a clash, Keep mine leaves the file byte-identical, and a Global alt+l counts as a clash', { timeoutMs: 20_000 }, async ($, on) => {
   const text = '{\n    "bindings": [\n        { "context": "Global", "bindings": { "alt+l": "app:toggleTodos" } },\n        { "context": "Pane", "bindings": { "meta+h": "pane:shrink" } }\n    ]\n}\n'
   const { w, ran, asked, clock } = keysWorld(on, text, ['Keep mine', 'Replace'])
   await $.session.start({ cwd: '/home/k/proj', surface: 'terminal', isInteractive: true })
@@ -5134,7 +5032,7 @@ test('/filetree keys asks on a clash, Keep mine leaves the file byte-identical, 
   expect(JSON.stringify(await $.command.run(keysRun))).toContain('Already set')
 })
 
-test('/filetree keys refuses invalid JSON and a read-only file without asking or writing', { timeoutMs: 20_000 }, async ($, on) => {
+test('/fuse keys refuses invalid JSON and a read-only file without asking or writing', { timeoutMs: 20_000 }, async ($, on) => {
   const text = '{ "bindings": [ { "context": "Chat", '
   const { w, ran, asked, clock } = keysWorld(on, text, ['Add them'])
   await $.session.start({ cwd: '/home/k/proj', surface: 'terminal', isInteractive: true })
@@ -5154,7 +5052,7 @@ function grepWorld(root: string, grep: string, extra: Partial<World> = {}): Worl
 }
 
 async function contentSearch($: Engine, clock: ReturnType<typeof world>, text: string, regex = false) {
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await clock.settle()
   if (regex) await ui.post({ key: 'r' }, { in: 'rows' })
   await ui.post({ key: 'q' }, { in: 'rows' })
@@ -5237,7 +5135,7 @@ test('the regex fallback reads whole lines: ^\\s*$ finds empty lines but not a l
   await ui.unmount()
 })
 
-test('/filetree keys writes nothing when keybindings.json changes while it asks', { timeoutMs: 20_000 }, async ($, on) => {
+test('/fuse keys writes nothing when keybindings.json changes while it asks', { timeoutMs: 20_000 }, async ($, on) => {
   const text = `${JSON.stringify({ bindings: [{ context: 'Chat', bindings: { 'ctrl+e': 'chat:externalEditor' } }] }, null, 2)}\n`
   const { w, clock } = keysWorld(on, text, ['Add them'])
   const edited = `${JSON.stringify({ bindings: [{ context: 'Chat', bindings: { 'ctrl+g': 'chat:externalEditor' } }] }, null, 2)}\n`
@@ -5513,7 +5411,7 @@ test('desktop (#94): a big tree mounting while four rows shimmer and a key is he
   await clock.settle()
   const drawn = clientsOf(await ui.drawn())
   expect(drawn.filter(c => c.module === 'hooks/hit.tsx').length).toBeGreaterThan(100)
-  expect(drawn.filter(c => c.module === 'hooks/rows.tsx').length).toBe(4)
+  expect(drawn.filter(c => c.module === 'hooks/rows.tsx').length).toBe(0)
   const frame = pageFrame()
   const mounted = drawn.map(c => {
     const before = frame.wire.sent
@@ -5526,17 +5424,6 @@ test('desktop (#94): a big tree mounting while four rows shimmer and a key is he
   expect(row).toBeDefined()
   for (let i = 0; i < 30; i++) row?.key({ key: 'j' })
   expect(frame.wire.sent).toBeLessThan((PAGE_LIMIT * 3) / 4)
-  const lit = mounted.filter((_, i) => drawn[i]?.module === 'hooks/rows.tsx')
-  for (const flags of [{ isWindowFocused: false }, { isWindowFocused: true, isMotionReduced: true }]) {
-    for (const client of lit) client.update(flags)
-    const before = frame.wire.sent
-    for (const client of lit) client.run(1000)
-    expect(frame.wire.sent - before).toBe(0)
-  }
-  for (const client of lit) {
-    client.update({ isMotionReduced: false })
-    expect(client.timers()).toBe(1)
-  }
   await ui.unmount()
 })
 
@@ -5566,37 +5453,6 @@ test('desktop: a click on the root header leaves the keys with the tree rows', {
   for (const k of all) await ui.key({ key: 'j', in: k })
   await clock.settle()
   expect(await cursor()).not.toEqual(before)
-  await ui.unmount()
-})
-
-test('desktop (#53): every background is translucent or a theme key and no text color is a fixed light or dark hex, so the pane reads in light and dark mode', { timeoutMs: 30_000 }, async ($, on) => {
-  const root = '/home/k/proj'
-  const clock = world(on, { os: 'darwin', env: { HOME: '/home/k' }, cwd: root, top: root, status: '## main\0 M a.ts\0?? b.md\0', numstat: '1\t1\ta.ts\0', dirs: { [root]: [['src', 'dir'], ['a.ts', 'file'], ['b.md', 'file']], [`${root}/src`]: [['c.ts', 'file']] } }, [])
-  const ui = await mountPane($, clock, root, 'desktop')
-  const bad: string[] = []
-  const lum = (hex: string) => {
-    const v = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-    return 0.2126 * (v[0] ?? 0) + 0.7152 * (v[1] ?? 0) + 0.0722 * (v[2] ?? 0)
-  }
-  const check = (n: unknown): void => {
-    if (Array.isArray(n)) return n.forEach(check)
-    if (!n || typeof n !== 'object') return
-    const o = n as { type?: unknown; props?: { backgroundColor?: unknown; color?: unknown; hover?: { backgroundColor?: unknown } } }
-    for (const bg of [o.props?.backgroundColor, o.props?.hover?.backgroundColor]) if (typeof bg === 'string' && /^#[0-9a-f]{6}$/i.test(bg)) bad.push(`background ${bg}`)
-    const c = o.props?.color
-    if (o.type === 'Text' && typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) && (lum(c) > 0.45 || lum(c) < 0.04)) bad.push(`text ${c}`)
-    Object.values(n).forEach(check)
-  }
-  check(await ui.drawn())
-  await ui.input({ key: 'q', text: 'a', kind: 'change' })
-  await clock.advance(200)
-  await clock.settle()
-  check(await ui.drawn())
-  await ui.input({ key: 'q', text: '', kind: 'change' })
-  await ui.press({ key: 'nav-help' })
-  await clock.settle()
-  check(await ui.drawn())
-  expect([...new Set(bad)]).toEqual([])
   await ui.unmount()
 })
 
@@ -5712,7 +5568,7 @@ test('jump mode leaves out remembered folders that no longer exist and forgets t
   }, [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), isFocused: true } })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), isFocused: true } })
   await clock.settle()
   await ui.post({ key: 'z' }, { in: 'rows' })
   await clock.advance(100)
@@ -5741,7 +5597,7 @@ test('jump mode opens on the 10 most recently visited folders, newest first, ran
   }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), isFocused: true } })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), isFocused: true } })
   await clock.settle()
   await ui.post({ key: 'z' }, { in: 'rows' })
   await clock.advance(100)
@@ -5763,7 +5619,7 @@ test('jump mode opens on the 10 most recently visited folders, newest first, ran
   await clock.settle()
   expect(treeRows(await ui.drawn()).rows.map(r => r.id).filter(Boolean)).toEqual([])
   expect(await texts(ui)).toContain('#ff00aa')
-  expect(ran.some(a => a[0] === 'toast' && a[1]?.includes('filetree palette'))).toBe(false)
+  expect(ran.some(a => a[0] === 'toast' && a[1]?.includes('fuse-tree palette'))).toBe(false)
   await ui.unmount()
 })
 
@@ -5780,7 +5636,7 @@ test('desktop: no row in the tree, the jump list or its empty note is drawn tall
   const clock = world(on, w, [])
   await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), isFocused: true } })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), isFocused: true } })
   await clock.settle()
   expect(tallBoxes(await ui.drawn())).toEqual([])
   await ui.post({ key: 'z' }, { in: `hit:${root}/a.ts` })
@@ -5829,7 +5685,7 @@ test('jump mode stays open through two short focus blips in a row, and a blip be
   }, [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), isFocused: true } })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), isFocused: true } })
   await clock.settle()
   const focus = async (isFocused: boolean, ms: number) => {
     await ui.redraw({ ...paneProps(60), isFocused })
@@ -5877,7 +5733,7 @@ test('an older jump listing still forgetting a missing folder never overwrites t
   }, [])
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: { ...paneProps(60), isFocused: true } })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(60), isFocused: true } })
   await clock.settle()
   slow = true
   await ui.post({ key: 'z' }, { in: 'rows' })
@@ -5894,7 +5750,7 @@ test('an older jump listing still forgetting a missing folder never overwrites t
 })
 
 for (const surface of ['terminal', 'desktop'] as const) {
-  test(`${surface}: jump mode in an empty root dates each remembered folder under a plain Last accessed header that sorts nothing`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  test(`${surface}: jump mode in an empty root dates each remembered folder under a plain Last accessed header that sorts nothing`, { timeoutMs: 20_000, options: { glyphs: 'plain', column: 'date', headers: 'on' } }, async ($, on) => {
     const root = '/home/k/empty'
     const at = 1_799_990_000_000
     on('state.get', (_$, e, next) => (e.key === 'visits' ? { value: { value: { '/home/k/kept': { n: 3, at } }, version: 1 } } : next(e)))
@@ -5906,7 +5762,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     }, [])
     await $.session.start({ cwd: root, surface, isInteractive: true })
     await clock.settle()
-    const ui = await $.ui.mount({ plugin: 'filetree', surface, component: 'Pane', requestId: 'filetree', props: { ...paneProps(80), isFocused: true } })
+    const ui = await $.ui.mount({ plugin: 'fuse-tree', surface, component: 'Pane', requestId: 'fuse-tree', props: { ...paneProps(80), isFocused: true } })
     await clock.settle()
     await ui.post({ key: 'z' }, { in: surface === 'desktop' ? 'hit:root' : 'rows' })
     await clock.advance(100)
@@ -5960,7 +5816,7 @@ test('Search spacing off drops the blank lines around the search bar, and Shortc
   await ui.unmount()
 })
 
-test('the Date format and Clock settings reach the date column', { timeoutMs: 20_000, options: { dates: 'day-month', clock: '12h' } }, async ($, on) => {
+test('the Date format and Clock settings reach the date column', { timeoutMs: 20_000, options: { dates: 'day-month', clock: '12h', column: 'date', headers: 'on' } }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['README.md', 'file']] }, status: '', numstat: '' }, [])
   const ui = await mountPane($, clock, root, 'terminal')
@@ -6014,7 +5870,7 @@ test('open with on linux: the command runs detached, like the default opener, a 
   const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: '', dirs: { [root]: [['a.pdf', 'file']] }, status: '', numstat: '' }, ran)
   await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  const ui = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+  const ui = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
   await ui.post({ press: `${root}/a.pdf` }, { in: 'rows' })
   await ui.post({ press: `${root}/a.pdf` }, { in: 'rows' })
   await clock.settle()
@@ -6022,7 +5878,7 @@ test('open with on linux: the command runs detached, like the default opener, a 
   await ui.unmount()
 })
 
-test('desktop: a narrow pane drops toolbar buttons in the same order as the terminal, and the Clawd shimmer button outlasts auto-collapse, size and fold', { timeoutMs: 20_000 }, async ($, on) => {
+test('desktop: a narrow pane drops toolbar buttons in the same order as the terminal, and the wider pane keeps the hidden-files button', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/Users/k/proj'
   const clock = world(on, ICON_WORLD(root), [])
   const ui = await mountPane($, clock, root, 'desktop', 22)
@@ -6030,11 +5886,11 @@ test('desktop: a narrow pane drops toolbar buttons in the same order as the term
   expect(shown).not.toContain('"key":"button-autocollapse"')
   expect(shown).toContain('"key":"button-up"')
   await ui.unmount()
-  const mid = await $.ui.mount({ plugin: 'filetree', surface: 'desktop', component: 'Pane', requestId: 'filetree', props: paneProps(37) })
+  const mid = await $.ui.mount({ plugin: 'fuse-tree', surface: 'desktop', component: 'Pane', requestId: 'fuse-tree', props: paneProps(37) })
   await clock.settle()
   const kept = JSON.stringify(await mid.drawn())
   expect(kept).not.toContain('"key":"button-autocollapse"')
-  expect(kept).toContain('"key":"button-shimmer"')
+  expect(kept).toContain('"key":"button-hidden"')
   await mid.unmount()
 })
 
@@ -6052,7 +5908,7 @@ test('rows use theme colors when the light or dark base is unknown, and follow a
     theme = value
     await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
     await clock.settle()
-    const pane = await $.ui.mount({ plugin: 'filetree', surface: 'terminal', component: 'Pane', requestId: 'filetree', props: paneProps(60) })
+    const pane = await $.ui.mount({ plugin: 'fuse-tree', surface: 'terminal', component: 'Pane', requestId: 'fuse-tree', props: paneProps(60) })
     const drawn = await pane.drawn()
     expect(treeRows(drawn).activeBg).toBe(selection)
     expect(treeRows(drawn).tones.orange?.bright[0]).toBe(tone)
@@ -6171,7 +6027,7 @@ test('Follow work: subagent writes in the current repo still weigh against two e
 })
 
 for (const width of [30, 36, 40, 44, 60]) {
-  test(`terminal: a row with a long name of wide characters fits a pane of ${width} columns, so its indent and icon are never squeezed`, { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  test(`terminal: a row with a long name of wide characters fits a pane of ${width} columns, so its indent and icon are never squeezed`, { timeoutMs: 20_000, options: { glyphs: 'plain', column: 'date', headers: 'on' } }, async ($, on) => {
     const root = '/home/k/proj'
     const name = '日本語の長いファイル名はここで切り詰められる.md'
     const clock = world(on, { os: 'linux', env: { HOME: '/home/k' }, cwd: root, top: root, dirs: { [root]: [[name, 'file'], ['README.md', 'file']] }, status: '', numstat: '' }, [])

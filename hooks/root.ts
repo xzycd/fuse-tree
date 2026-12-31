@@ -12,7 +12,7 @@ import { grepClear } from './grep'
 import { jumpClose, recordVisit } from './jump'
 import { resolve } from './git'
 
-const ROOT = { plugin: 'filetree', key: 'root' } as const
+const ROOT = { plugin: 'fuse-tree', key: 'root' } as const
 
 async function readRoot($: EngineInterface): Promise<RootState | undefined> {
   return (await $.state.get(ROOT)).value
@@ -73,7 +73,7 @@ async function checkPin($: EngineInterface, warned: string): Promise<{ dir: stri
   const stat = pin ? await $.fs.stat(pin, { resolve: true }).catch(() => undefined) : undefined
   const dir = stat?.kind === 'dir' ? (stat.realPath ? posix(stat.realPath) : pin) : ''
   if (dir) return { dir, warned: '' }
-  if (warned !== raw) void $.ui.toast(pin ? `filetree: Pinned root ${shortPath(pin)} is not a folder; showing the working directory` : `filetree: Pinned root ${raw} is not an absolute path (start it with / or ~); showing the working directory`)
+  if (warned !== raw) void $.ui.toast(pin ? `fuse-tree: Pinned root ${shortPath(pin)} is not a folder; showing the working directory` : `fuse-tree: Pinned root ${raw} is not an absolute path (start it with / or ~); showing the working directory`)
   return { dir: '', warned: raw }
 }
 

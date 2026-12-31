@@ -1,4 +1,4 @@
-export const PANE = 'filetree'
+export const PANE = 'fuse-tree'
 export const BRANCH_ROW = '#branch'
 export const DOUBLE_MS = 450
 export const SPIN_MS = 400

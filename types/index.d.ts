@@ -84,7 +84,10 @@ export type RootState = {
 
 declare module 'claude-code' {
   interface PluginState {
-    filetree: {
+    'usage-hud': {
+      theme: string
+    }
+    'fuse-tree': {
       tree: FileTree
       root: RootState
       theme: Theme

@@ -6,7 +6,7 @@ import { get } from './store'
 import type { Theme } from '../types'
 import { DARK_TERMINAL_THEME, DEFAULT_THEME } from './tree'
 import { LIGHT_TONES, THEME_TONES, TONES } from './git'
-import { DESK_GIT_TEXT, ink, DESK_GIT, DESK, selectionOn, lighten, iconSvg, type IconName, toolSvg } from './svg'
+import { ink, DESK_GIT, DESK, selectionOn, lighten, iconSvg, type IconName, toolSvg } from './svg'
 import { GIT_COLOR } from './icons'
 import { ADD_COLOR, CLAUDE_TEXT, DARK_GROUND_TEXT, DEL_COLOR, PALE_GROUND_TEXT } from './palette'
 import { loadGuards, allGuards } from './guard'
@@ -15,6 +15,7 @@ import { isPale, rgbOf, over } from './pixmap'
 import type { ButtonProps } from './button'
 import { searchFlag } from './search'
 import { SPIN_MS } from './consts'
+import { glowOf, paint } from './glow'
 
 export type PaneEvent = RenderInputOf<'Pane', 'terminal'> | RenderInputOf<'Pane', 'desktop'>
 
@@ -22,7 +23,8 @@ const SHIMMER = Object.fromEntries(Object.entries(TONES).map(([k, v]) => [k, { b
 const LIGHT_SHIMMER = Object.fromEntries(Object.entries(LIGHT_TONES).map(([k, v]) => [k, { bright: v.bright, dim: v.dim }]))
 const THEME_SHIMMER = Object.fromEntries(Object.entries(THEME_TONES).map(([k, v]) => [k, { bright: v.bright, dim: v.dim }]))
 export const DESK_ICON_COLS = 3
-const TOGGLES = ['cwd', 'hidden', 'touched', 'size', 'split', 'autocollapse', 'shimmer']
+const TOGGLES = ['cwd', 'hidden', 'touched', 'size', 'split', 'autocollapse']
+const HUD_THEME = { plugin: 'usage-hud', key: 'theme' } as const
 export const WORDS: Record<string, string> = { up: 'up', cwd: 'cwd', refresh: 'sync', hidden: 'dots', touched: 'touched', size: 'size', collapse: 'fold', autocollapse: 'auto', split: 'split', unselect: 'clear' }
 
 export async function lookOf($: EngineInterface, e: PaneEvent) {
@@ -31,6 +33,8 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
   const { Box, Text, Button, Input, Client } = elements
   const Svg = 'Svg' in elements ? elements.Svg : undefined
   const desk = e.surface === 'desktop' && Boolean(Svg)
+  const g = glowOf(settings.glow === 'match' ? (await $.state.get(HUD_THEME).catch(() => undefined))?.value : settings.glow)
+  if (desk) paint(g)
   const Image = 'Image' in elements ? elements.Image : undefined
   const t = await get($)
   const terminal = e.surface === 'terminal' ? await terminalColors($) : undefined
@@ -40,12 +44,12 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
   const light = back ? isPale(back) : isLight(base)
   const follows = base === 'unknown' && !back
   const fg = e.surface === 'desktop' || clear ? '' : !back && !terminal?.ground ? CLAUDE_TEXT : light ? PALE_GROUND_TEXT : DARK_GROUND_TEXT
-  const theme: Theme = { ...(e.surface === 'terminal' && !light ? DARK_TERMINAL_THEME : DEFAULT_THEME), fg, ...settings.palette.theme }
-  const plainText = e.surface === 'terminal' && theme.fg ? { color: theme.fg } : {}
+  const theme: Theme = desk ? { fg: DESK.soft, accent: DESK.accent, muted: DESK.muted, urgent: DESK.urgent, selection: '', bg: DESK.ink, ...settings.palette.theme } : { ...(e.surface === 'terminal' && !light ? DARK_TERMINAL_THEME : DEFAULT_THEME), fg, ...settings.palette.theme }
+  const plainText = desk ? { color: DESK.text } : theme.fg ? { color: theme.fg } : {}
   const dimMarkdown = e.surface === 'terminal' && !clear && (!back || (base !== 'unknown' && isLight(base) === light))
   const tones = follows ? THEME_TONES : light ? LIGHT_TONES : TONES
   const mutedText = theme.muted ? { color: theme.muted } : { dimColor: true }
-  const gitColors = { ...(desk ? DESK_GIT_TEXT : GIT_COLOR), ...settings.palette.git }
+  const gitColors = { ...(desk ? DESK_GIT : GIT_COLOR), ...settings.palette.git }
   const addColor = settings.palette.add ?? ADD_COLOR
   const delColor = settings.palette.del ?? DEL_COLOR
   const warnColor = gitColors.M ?? 'ansi256(3)'
@@ -92,14 +96,14 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
       </Box>
     )
   }
-  const selBg = selectionOn(theme.selection, theme.bg, base)
+  const selBg = desk ? '' : selectionOn(theme.selection, theme.bg, base)
   const rowColors = { activeBg: selBg, hoverBg: settings.palette.hover ?? (theme.selection.startsWith('#') ? faint(theme.selection) : ''), tones: follows ? THEME_SHIMMER : light ? LIGHT_SHIMMER : SHIMMER }
   ui.nativeScroll = e.surface === 'desktop'
   const accentInk = ink(theme.accent, DESK.accent)
-  const accentText = desk ? 'suggestion' : accentInk
+  const accentText = desk ? DESK.bright : accentInk
   const mutedInk = ink(theme.muted, DESK.muted)
   const dc = (c: string | undefined) => (desk && c ? ink(c, c) : c)
-  const tint = (c: string | undefined) => (c === '' ? { dimColor: true } : c === undefined ? {} : !desk ? { color: c } : c === theme.muted ? { dimColor: true } : c === theme.accent ? { color: 'suggestion' } : c === theme.urgent ? { color: 'error' } : { color: ink(c, c) })
+  const tint = (c: string | undefined) => (c === '' ? { dimColor: true } : c === undefined ? {} : { color: desk ? ink(c, c) : c })
   const bgRgb = rgbOf(theme.bg)
   const ground = clear ? undefined : theme.bg || terminal?.ground
   const searchBg = clear ? undefined : bgRgb ? toHex(over(bgRgb, rgbOf(theme.fg) ?? (light ? [0, 0, 0] : [255, 255, 255]), 0.07)) : follows ? 'userMessageBackground' : light ? 'ansi256(254)' : 'ansi256(236)'
@@ -140,11 +144,11 @@ export async function lookOf($: EngineInterface, e: PaneEvent) {
     const over = buttons.find(b => b.id === ui.hovered)
     const text = over?.hint
     if (!text) return null
-    const tint = over && !over.dim ? accentInk : !desk ? theme.fg || undefined : theme.fg ? ink(theme.fg, 'text') : 'text'
+    const tint = over && !over.dim ? accentInk : desk ? undefined : theme.fg || undefined
     const room = e.props.bodyColumns - title - buttons.reduce((w, b) => w + (desk ? DESK_ICON_COLS : b.label.length + 1), 0) - 2
     return text.length <= room ? <Text color={tint} wrap="truncate-end">{`${text} `}</Text> : null
   }
-  return { e, unicode, elements, Box, Text, Button, Input, Client, Svg, desk, Image, t, light, theme, tones, mutedText, plainText, dimMarkdown, gitColors, addColor, delColor, warnColor, guarded, deskDiff, rowColors, accentInk, accentText, mutedInk, dc, tint, ground, searchBg, glow, toggle, deskSel, deskHover, deskCur, deskCursor, jumpSel, button, hint }
+  return { e, g, unicode, elements, Box, Text, Button, Input, Client, Svg, desk, Image, t, light, theme, tones, mutedText, plainText, dimMarkdown, gitColors, addColor, delColor, warnColor, guarded, deskDiff, rowColors, accentInk, accentText, mutedInk, dc, tint, ground, searchBg, glow, toggle, deskSel, deskHover, deskCur, deskCursor, jumpSel, button, hint }
 }
 
 export type Look = Awaited<ReturnType<typeof lookOf>>

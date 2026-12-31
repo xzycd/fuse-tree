@@ -1,12 +1,12 @@
 {
-  "name": "filetree",
-  "version": "0.15.4",
-  "description": "An IDE-style file tree for Claude Code that shows what Claude is doing and where in files",
+  "name": "fuse-tree",
+  "version": "0.1.0",
+  "description": "A glowing file tree: a fuse burns down the branches to the file Claude is editing, and a reactor charges as it chains edits",
   "types": "./types/index.d.ts",
   "author": {
-    "name": "Kurt Buhler"
+    "name": "Audangas"
   },
-  "repository": "https://github.com/data-goblin/claude-code-filetree",
+  "repository": "https://github.com/xzycd/mods",
   "keywords": [
     "file-tree",
     "git",
@@ -14,10 +14,25 @@
     "pane"
   ],
   "userConfig": {
+    "theme": {
+      "type": "string",
+      "title": "Glow colour",
+      "description": "match: follow the theme picked with /hud theme when the usage-hud mod is on, and ember otherwise. The rest name one colour set each. Draws on the desktop app; the terminal keeps its own colours.",
+      "default": "match",
+      "options": [
+        "match",
+        "ember",
+        "ice",
+        "mint",
+        "gold",
+        "violet",
+        "mono"
+      ]
+    },
     "activity": {
       "type": "string",
       "title": "Claude activity",
-      "description": "Which of Claude's file activity shimmers in the tree: files read with the Read tool or Bash readers (rg, grep, find, cat) in purple, writes in orange and git actions in green",
+      "description": "Which of Claude's file activity lights the tree: files read with the Read tool or Bash readers (rg, grep, find, cat) glow for a minute, writes burn and cool over ten minutes, and a commit lets the heat out",
       "default": "reads and writes",
       "options": [
         "reads and writes",
@@ -28,8 +43,8 @@
     },
     "shimmer": {
       "type": "string",
-      "title": "Activity shimmer",
-      "description": "on: the files Claude reads, writes and commits shimmer in the tree. off: they draw as plain rows, and folders still open to show them. The Clawd button in the Desktop app header flips it, and every session, terminal or Desktop, follows it.",
+      "title": "Glow and motion",
+      "description": "on: the file Claude is editing burns, the reactor pops a badge when edits chain, and every touched file cools down slowly. off: the same colours, with nothing moving. Every session follows it.",
       "default": "on",
       "options": [
         "on",
@@ -111,7 +126,7 @@
     "start": {
       "type": "string",
       "title": "Open at start",
-      "description": "on: the pane opens when a session starts. off: it stays closed until you run /filetree.",
+      "description": "on: the pane opens when a session starts. off: it stays closed until you run /fuse.",
       "default": "on",
       "options": [
         "on",
@@ -121,13 +136,13 @@
     "root": {
       "type": "string",
       "title": "Pinned root",
-      "description": "Empty: the tree shows the session's working directory and moves with /cd. An absolute folder path, or one starting with ~: the tree opens there at session start, /clear and resume, and stays there when the session moves with /cd or Follow work. A z jump, Up, the cwd button, a double-clicked folder or /filetree <path> re-root the tree for the session, and Follow work may move it again after that; /filetree and /filetree open show or hide it without moving it. A change here applies at once; changing another setting keeps the current root. A relative path, or a path that is not a folder or goes missing, is reported once and the working directory shows instead.",
+      "description": "Empty: the tree shows the session's working directory and moves with /cd. An absolute folder path, or one starting with ~: the tree opens there at session start, /clear and resume, and stays there when the session moves with /cd or Follow work. A z jump, Up, the cwd button, a double-clicked folder or /fuse <path> re-root the tree for the session, and Follow work may move it again after that; /fuse and /fuse open show or hide it without moving it. A change here applies at once; changing another setting keeps the current root. A relative path, or a path that is not a folder or goes missing, is reported once and the working directory shows instead.",
       "default": ""
     },
     "focus": {
       "type": "string",
       "title": "Focus on open",
-      "description": "on: /filetree moves the keyboard into the tree when it opens it. off: the keyboard stays in the prompt, so the same command, or a key bound to it, hides the tree again; /filetree open, /filetree <path> and a tree hidden behind another tab still take the focus.",
+      "description": "on: /fuse moves the keyboard into the tree when it opens it. off: the keyboard stays in the prompt, so the same command, or a key bound to it, hides the tree again; /fuse open, /fuse <path> and a tree hidden behind another tab still take the focus.",
       "default": "on",
       "options": [
         "on",
@@ -138,7 +153,7 @@
       "type": "string",
       "title": "Right column",
       "description": "What the right column shows by default: date (last modified), age (time since last modified, short: now, 12m, 3h, 5d, then Oct 9 past a week and the year past a year), size (files in bytes, folders as disk usage computed in the background) loc (non-blank lines in every text file, folders as the sum and 0 when they hold no text, counted in the background; binaries show nothing) or files (the number of files under each folder, counted in the background). The header button cycles date, age, size, loc and files, and every session follows the one it stops on; in loc the treemap sizes boxes by lines.",
-      "default": "date",
+      "default": "age",
       "options": [
         "date",
         "age",
@@ -218,7 +233,7 @@
       "type": "string",
       "title": "Column headers",
       "description": "on: a Name, Git and value header row under the search bar; click one to sort desc, asc, then off. off: hide it.",
-      "default": "on",
+      "default": "off",
       "options": [
         "on",
         "off"

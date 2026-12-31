@@ -15,6 +15,7 @@ import { peekPane } from './peekpane'
 import { footerOf, activityRow, footerBar, hotkeys } from './footer'
 import { branchRow, gitHint } from './branch'
 import { searchBar } from './searchbar'
+import { reactorBar } from './reactor'
 import type { RowsProps } from './rows'
 import { grepId, type GrepHit } from './grep'
 
@@ -53,14 +54,15 @@ export async function renderPane($: EngineInterface, e: PaneEvent): Promise<Rend
   const { t, Box, Text, Client, desk, ground, rowColors, room, grepping, inSet, specs, bar, headerRow, headerRule, overlay, keyRows, deskShortcuts } = f
   return (
     <Box flexDirection="column" minHeight={Math.max(1, e.props.scroll?.bodyRows ?? 1)} backgroundColor={ground}>
+      {desk ? reactorBar(f) : null}
       {headerBar($, f)}
       {settings.splitAt === 'top' ? split : null}
       {branchRow(f)}
       {gitHint(f)}
-      {settings.searchGap ? <Text key="gap-above"> </Text> : null}
+      {settings.searchGap && !desk ? <Text key="gap-above"> </Text> : null}
       {searchBar($, f)}
-      {settings.sortHeader ? headerRow() : null}{settings.sortHeader ? headerRule() : settings.searchGap ? <Text key="gap-below"> </Text> : null}
-      {desk ? (overlay ? deskShortcuts() : deskTree(f)) : (
+      {settings.sortHeader ? headerRow() : null}{settings.sortHeader ? headerRule() : settings.searchGap && !desk ? <Text key="gap-below"> </Text> : null}
+      {desk ? (overlay ? deskShortcuts() : <Box key="tree-pad" flexDirection="column" paddingTop={0.3}>{deskTree(f)}</Box>) : (
         <Client
           key="rows"
           module="./rows.tsx"
