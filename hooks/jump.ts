@@ -39,7 +39,7 @@ export function terms(query: string): string[] {
   return query.trim().toLowerCase().split(/\s+/).filter(Boolean)
 }
 
-export function jumpMatch(path: string, words: string[]): boolean {
+function jumpMatch(path: string, words: string[]): boolean {
   if (!words.length) return true
   const text = path.toLowerCase()
   let from = 0
@@ -59,7 +59,7 @@ function tier(path: string, last: string): number {
   return base === last ? 0 : base.startsWith(last) ? 1 : base.includes(last) ? 2 : 3
 }
 
-export function rankJump(candidates: Candidate[], query: string, limit = 50): string[] {
+function rankJump(candidates: Candidate[], query: string, limit = 50): string[] {
   const words = terms(query)
   const last = words[words.length - 1] ?? ''
   const best = new Map<string, number>()

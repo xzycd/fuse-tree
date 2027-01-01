@@ -15,7 +15,7 @@ import { isPale, rgbOf, over } from './pixmap'
 import type { ButtonProps } from './button'
 import { searchFlag } from './search'
 import { SPIN_MS } from './consts'
-import { type Glow, glowOf, paint } from './glow'
+import { glowOf, paint } from './glow'
 
 export type PaneEvent = RenderInputOf<'Pane', 'terminal'> | RenderInputOf<'Pane', 'desktop'>
 
@@ -27,17 +27,13 @@ const TOGGLES = ['cwd', 'hidden', 'touched', 'size', 'split', 'autocollapse']
 const HUD_THEME = { plugin: 'usage-hud', key: 'theme' } as const
 export const WORDS: Record<string, string> = { up: 'up', cwd: 'cwd', refresh: 'sync', hidden: 'dots', touched: 'touched', size: 'size', collapse: 'fold', autocollapse: 'auto', split: 'split', unselect: 'clear' }
 
-export async function chosenGlow($: EngineInterface): Promise<Glow> {
-  return glowOf(settings.glow === 'match' ? (await $.state.get(HUD_THEME).catch(() => undefined))?.value : settings.glow)
-}
-
 export async function lookOf($: EngineInterface, e: PaneEvent) {
   const unicode = settings.glyphSetting === 'plain' || settings.glyphSetting === 'text' || (settings.glyphSetting === 'auto' && (machine.noNerd || e.surface === 'desktop'))
   const elements = $.ui.resolve(e)
   const { Box, Text, Button, Input, Client } = elements
   const Svg = 'Svg' in elements ? elements.Svg : undefined
   const desk = e.surface === 'desktop' && Boolean(Svg)
-  const g = await chosenGlow($)
+  const g = glowOf(settings.glow === 'match' ? (await $.state.get(HUD_THEME).catch(() => undefined))?.value : settings.glow)
   if (desk) paint(g)
   const Image = 'Image' in elements ? elements.Image : undefined
   const t = await get($)

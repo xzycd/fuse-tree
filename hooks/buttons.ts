@@ -10,7 +10,7 @@ import { armCollapse, autoCollapseOn } from './activity'
 import { search } from './search'
 import { redraw } from './redraw'
 
-export type ButtonName = 'shimmer' | 'hidden' | 'touched' | 'column' | 'collapse'
+type ButtonName = 'shimmer' | 'hidden' | 'touched' | 'column' | 'collapse'
 
 type Button = {
   values: readonly string[]
@@ -44,7 +44,7 @@ export function syncAgeTick($: EngineInterface): void {
 
 const COLUMNS = ['date', 'age', 'size', 'loc', 'files'] as const
 
-export const BUTTONS: Record<ButtonName, Button> = {
+const BUTTONS: Record<ButtonName, Button> = {
   shimmer: {
     values: ['on', 'off'],
     fallback: 'on',

@@ -10,8 +10,8 @@ import { reroot, followCwd } from './root'
 export type Touch = { repo: string; write: boolean; at: number; common?: string; agent?: boolean }
 type Repo = { top: string; common: string }
 
-export const WORK_WINDOW_MS = 180_000
-export const WORK_COOLDOWN_MS = 120_000
+const WORK_WINDOW_MS = 180_000
+const WORK_COOLDOWN_MS = 120_000
 const LEAD = 1.5
 const REPO_TTL_MS = 60_000
 
@@ -24,7 +24,7 @@ export function shellWrites(command: string): boolean {
   return WRITES.test(command)
 }
 
-export function workIgnored(path: string, home: string, extra: string[] = []): boolean {
+function workIgnored(path: string, home: string, extra: string[] = []): boolean {
   const roots = ['/tmp', '/private/tmp', '/var/folders', '/private/var', '/dev', '/proc', ...extra]
   if (home) roots.push(`${home}/.claude`, `${home}/.config`, `${home}/Library`, `${home}/.cache`, `${home}/.local`, `${home}/AppData/Local/Temp`)
   return /^[A-Za-z]:\/Windows\/Temp(\/|$)/i.test(path) || roots.some(r => path === r || path.startsWith(`${r}/`))
@@ -45,7 +45,7 @@ export function shellPaths(command: string, cwd: string, home: string): string[]
   return [...new Set(out.map(p => p.replace(/\/+$/, '') || '/'))]
 }
 
-export function scores(touches: Touch[], now: number): Map<string, { score: number; reads: number; writes: number; own: number }> {
+function scores(touches: Touch[], now: number): Map<string, { score: number; reads: number; writes: number; own: number }> {
   const out = new Map<string, { score: number; reads: number; writes: number; own: number }>()
   for (const t of touches) {
     if (now - t.at > WORK_WINDOW_MS) continue

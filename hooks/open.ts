@@ -2,7 +2,7 @@ export const QUICK_LOOK = 'nohup qlmanage -p "$1" </dev/null >/dev/null 2>&1 & p
 
 export const LINUX_LAUNCH = 'setsid -f -w "$@" </dev/null >/dev/null 2>&1 & p=$!; sleep 1; kill -0 "$p" 2>/dev/null && exit 0; wait "$p"'
 
-export const LINUX_OPEN = [
+const LINUX_OPEN = [
   'set -f',
   'f=$1',
   'if command -v gio >/dev/null; then',
@@ -26,7 +26,7 @@ export const LINUX_OPEN = [
 
 export type Target = 'auto' | 'pane right' | 'pane below' | 'tab' | 'workspace'
 
-export const TARGETS: readonly Target[] = ['auto', 'pane right', 'pane below', 'tab', 'workspace']
+const TARGETS: readonly Target[] = ['auto', 'pane right', 'pane below', 'tab', 'workspace']
 
 export function terminalTarget(value: unknown): Target {
   return TARGETS.find(t => t === value) ?? 'auto'

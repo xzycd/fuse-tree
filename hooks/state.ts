@@ -196,7 +196,6 @@ type Ui = {
   hovered: string
   view: { from: number; max: number }
   nativeScroll: boolean
-  hasPhone: boolean
   hintRoot: string
   hintUntil: number
   reloading: number
@@ -214,7 +213,6 @@ export const ui: Ui = {
   hovered: '',
   view: { from: 0, max: 0 },
   nativeScroll: false,
-  hasPhone: false,
   hintRoot: '',
   hintUntil: 0,
   reloading: 0,

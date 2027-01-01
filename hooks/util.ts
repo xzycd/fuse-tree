@@ -83,7 +83,7 @@ export function unlessAborted(err: unknown): null {
   return null
 }
 
-export function paneArgs(root: string, focus = false) {
+function paneArgs(root: string, focus = false) {
   return { id: PANE, ...settings.paneGround, title: `Files: ${root.split('/').pop() || root}`, ...(focus ? { focus: true as const } : {}) }
 }
 

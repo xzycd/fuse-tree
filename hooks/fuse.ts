@@ -3,7 +3,7 @@ import { byHeat, COLD, focusAt, heat, levelAt } from './heat'
 import type { Kind, Stop } from './glow'
 import { ancestorsOf, inside } from './tree'
 
-export type Fuse = { id: string; level: number; kind: Kind; stops: Stop[]; isPoured?: boolean }
+type Fuse = { id: string; level: number; kind: Kind; stops: Stop[]; isPoured?: boolean }
 
 const FUSES = 6
 

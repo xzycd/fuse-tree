@@ -1,9 +1,9 @@
 import type { EngineInterface } from 'claude-code'
 import { removeTemp, osName } from './util'
 
-export type KeyWant = { readonly context: string; readonly key: string; readonly action: string; readonly shadows?: readonly string[] }
+type KeyWant = { readonly context: string; readonly key: string; readonly action: string; readonly shadows?: readonly string[] }
 
-export const FOCUS_KEYS: readonly KeyWant[] = [
+const FOCUS_KEYS: readonly KeyWant[] = [
   { context: 'Chat', key: 'meta+l', action: 'abovePrompt:focus', shadows: ['Global'] },
   { context: 'Pane', key: 'meta+h', action: 'abovePrompt:leave' },
   { context: 'PaneField', key: 'meta+h', action: 'abovePrompt:leave' },
@@ -13,9 +13,9 @@ type Block = { context: string; bindings: Record<string, unknown> }
 
 const shown = (v: unknown): string => typeof v === 'string' ? v : JSON.stringify(v)
 
-export type KeyClash = KeyWant & { readonly where: string; readonly spelled: string; readonly bound: string }
+type KeyClash = KeyWant & { readonly where: string; readonly spelled: string; readonly bound: string }
 
-export type KeyPlan =
+type KeyPlan =
   | { readonly kind: 'invalid'; readonly reason: string }
   | { readonly kind: 'done' }
   | { readonly kind: 'change'; readonly add: readonly KeyWant[]; readonly clash: readonly KeyClash[]; readonly merge: (replace: boolean) => string }
@@ -24,7 +24,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 const ALIASES: Record<string, string> = { alt: 'meta', option: 'meta', opt: 'meta', control: 'ctrl' }
 
-export const sameKey = (a: string, b: string): boolean => {
+const sameKey = (a: string, b: string): boolean => {
   const norm = (k: string) =>
     k
       .toLowerCase()
@@ -38,7 +38,7 @@ export const sameKey = (a: string, b: string): boolean => {
   return norm(a) === norm(b)
 }
 
-export const indentOf = (text: string | undefined): string | number => {
+const indentOf = (text: string | undefined): string | number => {
   const lead = /\n([ \t]+)\S/.exec(text ?? '')?.[1]
   if (!lead) return 2
   return lead.startsWith('\t') ? '\t' : lead.length
@@ -50,7 +50,7 @@ const boundIn = (blocks: readonly Block[], context: string, key: string): [strin
     .flatMap(b => Object.entries(b.bindings).filter(([k]) => sameKey(k, key)))
     .pop()
 
-export const planKeys = (text: string | undefined, wants: readonly KeyWant[] = FOCUS_KEYS): KeyPlan => {
+const planKeys = (text: string | undefined, wants: readonly KeyWant[] = FOCUS_KEYS): KeyPlan => {
   let doc: Record<string, unknown> = {}
   if (text !== undefined && text.trim() !== '') {
     let parsed: unknown

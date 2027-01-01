@@ -5,8 +5,8 @@ import { PANE } from './consts'
 import { clean } from './util'
 import { redraw } from './redraw'
 
-export type ShortcutKey = { key: string; label: string; terminal?: true }
-export type ShortcutGroup = { title: string; keys: ShortcutKey[] }
+type ShortcutKey = { key: string; label: string; terminal?: true }
+type ShortcutGroup = { title: string; keys: ShortcutKey[] }
 
 const GROUPS: readonly ShortcutGroup[] = [
   {

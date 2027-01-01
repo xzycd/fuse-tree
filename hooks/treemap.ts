@@ -2,16 +2,16 @@ import type { RowSpec, Seg } from './rows'
 
 export type Usage = { path: string; name: string; bytes: number; kids?: Usage[] }
 export type Tile = { path: string; name: string; bytes: number; x0: number; y0: number; x1: number; y1: number; depth: number; parent?: Tile; nested: boolean }
-export type TileLook = { name: string; size: string; bold: boolean; bg?: string; rank: number }
+type TileLook = { name: string; size: string; bold: boolean; bg?: string; rank: number }
 
 export const REST = '#rest'
-export const CELL_ASPECT = 2
+const CELL_ASPECT = 2
 const MIN_AREA = 7 * 2 * CELL_ASPECT * 1.5
 const MAX_TILES = 60
 const NEST_COLUMNS = 12
 const NEST_ROWS = 6
 
-export const gapOf = (ch: number) => Math.max(2, Math.round(ch / 9))
+const gapOf = (ch: number) => Math.max(2, Math.round(ch / 9))
 
 export function parseDu(text: string, dir: string): { total?: number; items: Usage[] } {
   const top = new Map<string, Usage>()
@@ -86,9 +86,9 @@ function squarify(areas: number[], x: number, y: number, w: number, h: number): 
   return out
 }
 
-export type Gaps = { l: number; r: number; t: number; b: number }
+type Gaps = { l: number; r: number; t: number; b: number }
 type Unit = { cw: number; ch: number; aspect: number; inset: Gaps; gx: number; gy: number; text: number }
-export const CELL_INSET: Gaps = { l: 1, r: 1, t: 1, b: 0 }
+const CELL_INSET: Gaps = { l: 1, r: 1, t: 1, b: 0 }
 const CELL_GAP = { x: 2, y: 1 }
 
 export const fillOf = (t: Tile, g: Gaps) => ({ x0: t.x0 + g.l, y0: t.y0 + g.t, x1: t.x1 - g.r, y1: t.y1 - g.b })

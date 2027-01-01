@@ -73,7 +73,7 @@ export function fitPixels(columns: number, rows: number, cw: number, ch: number)
   return { width, height, scale }
 }
 
-export const glyphScale = (ch: number) => Math.max(1, Math.floor((ch * 0.8) / FONT_H))
+const glyphScale = (ch: number) => Math.max(1, Math.floor((ch * 0.8) / FONT_H))
 
 export const textHeight = (ch: number) => FONT_H * glyphScale(ch)
 

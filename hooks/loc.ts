@@ -25,7 +25,7 @@ export function parseLocIn(text: string, dir: string): Map<string, number> {
   return parseLoc(scanned(text, dir))
 }
 
-export function parseLoc(text: string): Map<string, number> {
+function parseLoc(text: string): Map<string, number> {
   const out = new Map<string, number>()
   for (const line of text.split('\n')) {
     const at = line.lastIndexOf(':')

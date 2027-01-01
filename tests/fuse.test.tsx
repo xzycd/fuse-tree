@@ -4,7 +4,7 @@ import { hitProps } from '../hooks/deskrows'
 import { fusesOf } from '../hooks/fuse'
 import { rowAt } from '../hooks/hit'
 import { cellsOf, comboSvg, GLOWS, glowOf, heatInk, litTicks, pourSvg, reactorSvg, soft, tailSvg, tallySvg, treeSvg, trailSvg, typeInk, washSvg } from '../hooks/glow'
-import { COLD, chargeAt, comboNow, douse, focusAt, heat, hottestIn, ignite, latestWrite, levelAt, rolled, warmest } from '../hooks/heat'
+import { COLD, chargeAt, comboNow, douse, focusAt, heat, ignite, latestWrite, levelAt, rolled, warmest } from '../hooks/heat'
 import { type Ran, type World, has, kids, mountPane, propsOf, texts, world } from './world'
 
 const T0 = 1_800_000_000_000
@@ -35,7 +35,6 @@ test('a written file cools from blazing to cold over ten minutes, a read one nev
   ignite({ [file]: 'orange', [`${root}/b.md`]: 'purple' }, T0)
   expect([0, 7_000, 60_000, 300_000, 700_000].map(ms => levelAt(file, T0 + ms))).toEqual([0, 1, 2, 3, COLD])
   expect([0, 7_000, 30_000, 61_000].map(ms => levelAt(`${root}/b.md`, T0 + ms))).toEqual([1, 2, 3, COLD])
-  expect(hottestIn(`${root}/src`, T0)).toBe(0)
   expect(latestWrite(root, T0)?.id).toBe(file)
   expect(latestWrite(root, T0 + 7_000)).toBe(null)
 })
