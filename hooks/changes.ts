@@ -39,6 +39,7 @@ export async function changesText($: EngineInterface): Promise<string> {
   const { files, changed, touched, tally } = changesOf(t)
   const wordsOf = (id: string) => {
     if (t.git[id] === 'U') return ['conflict']
+    if (vcs.dirty.modules.includes(id)) return ['submodule', files[id] === 'new' ? 'new' : files[id] === 'del' ? 'deleted' : '']
     const kind = files[id] === 'new' ? 'new' : files[id] === 'del' ? 'deleted' : vcs.dirty.renamed.includes(id) ? 'renamed' : ''
     return [counted(t.diff[id] ?? [0, 0]), kind]
   }

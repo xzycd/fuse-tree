@@ -2,12 +2,12 @@ import type { Look } from './look'
 import type { Layout } from './layout'
 import type { Toolbar } from './toolbar'
 import { chargeAt, COLD, comboNow, focusAt, heat, latestWrite, rolled, warmest } from './heat'
-import { blankSvg, comboSvg, countSvg, echoInk, emberInk, haloInk, heatInk, litInk, litTicks, reactorSvg, RING_PX, tailSvg, tallySvg, trailSvg, washSvg } from './glow'
+import { blankSvg, comboSvg, countSvg, echoInk, emberInk, haloInk, heatInk, litInk, litTicks, POUR_MS, reactorSvg, RING_PX, tailSvg, tallySvg, trailSvg, washSvg } from './glow'
 import { settings } from './state'
 import { dirname, inside, relative } from './tree'
 import { ROW_PX } from './svg'
 import type { HitProps } from './hit'
-import { ECHO_POWER, ECHO_STEP_MS, LAND_MS, litNames, WAVE_MS, WAVE_STEP_MS } from './litname'
+import { ECHO_POWER, ECHO_STEP_MS, litNames, WAVE_MS, WAVE_STEP_MS } from './litname'
 
 const BEST_MIN = 3
 const TALLY_PX = 28
@@ -77,7 +77,8 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
   const room = Math.max(least, slots.length)
   const height = room * ROW_PX
   const empty = room - slots.length
-  const lit = settings.shimmerOn ? focusAt(t.root, now) : null
+  const focus = settings.shimmerOn ? focusAt(t.root, now) : null
+  const lit = focus?.mode === 'ebb' ? null : focus
   const rows = slots.map(x => {
     const { level, kind } = warmest(x.id, false, now)
     const [added, removed] = t.diff[x.id] ?? [0, 0]
@@ -90,7 +91,7 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
     row,
     text: r.name,
     isStrong: r.level === 0,
-    at: lit ? lit.at + LAND_MS + Math.abs(row - litIndex) * ECHO_STEP_MS : heat.commitAt + row * WAVE_STEP_MS,
+    at: lit ? lit.at + POUR_MS + Math.abs(row - litIndex) * ECHO_STEP_MS : heat.commitAt + row * WAVE_STEP_MS,
     power: lit && row !== litIndex ? ECHO_POWER : 1,
   })).filter(({ row }) => (lit ? row === litIndex || (heat.isBusy && rows[row]?.kind === 'write' && (rows[row]?.level ?? COLD) <= 1) : isWave && rows[row]?.kind === 'commit'))
   const most = Math.max(1, ...rows.map(r => r.added + r.removed))

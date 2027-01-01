@@ -1,7 +1,7 @@
 {
   "name": "fuse-tree",
-  "version": "0.6.0",
-  "description": "A glowing file tree: a fuse burns down the branches to the file Claude is editing, and a reactor charges as it chains edits",
+  "version": "0.7.0",
+  "description": "A glowing file tree: liquid pours down the branches to the file Claude is editing, and a reactor charges as it chains edits",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Audangas"

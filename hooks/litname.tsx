@@ -2,7 +2,6 @@ import type { Look } from './look'
 import type { LitProps, LitRow } from './lit'
 import { blankSvg } from './glow'
 
-export const LAND_MS = 560
 export const WAVE_MS = 4_000
 export const WAVE_STEP_MS = 120
 export const ECHO_STEP_MS = 160

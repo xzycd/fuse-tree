@@ -56,12 +56,12 @@ async function readGit($: EngineInterface): Promise<void> {
   try {
     const [status, head] = await Promise.all([
       git($, root, ['status', '--porcelain=v1', '-b', '-z', '--ignored=traditional', '--untracked-files=normal', '--', '.']),
-      git($, root, ['diff', 'HEAD', '--numstat', '-z', '--', '.']),
+      git($, root, ['diff', 'HEAD', '--raw', '--numstat', '-z', '--', '.']),
     ])
     if (status.exitCode !== 0) return
     const parsed = parseGit(status.stdout, root, t.prefix)
     const diff: Record<string, [number, number]> = {}
-    if (head.exitCode === 0) parseNumstat(head.stdout, root, t.prefix, diff)
+    const modules = head.exitCode === 0 ? parseNumstat(head.stdout, root, t.prefix, diff) : []
     const files = { ...parsed.files }
     if (parsed.untrackedDirs.length) {
       const others = await git($, root, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...parsed.untrackedDirs.map(d => relative(root, d) || '.')])
@@ -70,7 +70,7 @@ async function readGit($: EngineInterface): Promise<void> {
     for (const path of Object.keys(diff)) if (files[path] === 'new' || isIgnored(root, path)) delete diff[path]
     for (const path of Object.keys(files)) if (isIgnored(root, path)) delete files[path]
     const gitShown = Object.fromEntries(Object.entries(parsed.git).filter(([path]) => !isIgnored(root, path)))
-    vcs.dirty = { root, files, renamed: parsed.renamed }
+    vcs.dirty = { root, files, renamed: parsed.renamed, modules }
     await patch($, cur =>
       cur.root === root
         ? {

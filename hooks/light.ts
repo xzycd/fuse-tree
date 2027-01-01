@@ -8,7 +8,7 @@ const FRONT_WIDTH = 1.35
 const TAIL_WIDTH = 3.4
 const PASS_MS = 620
 const LETTER_MS = 60
-const BEAT_MS = 2_400
+export const BEAT_MS = 2_400
 const REST_MS = 300
 const STEPS = 16
 

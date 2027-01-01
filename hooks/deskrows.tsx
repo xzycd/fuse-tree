@@ -4,9 +4,9 @@ import type { Grid } from './cells'
 import type { Columns } from './columns'
 import { type Specs, ROWS_BUDGET } from './specs'
 import { nodeIcon, nodeWidth, ink, DESK, DESK_GIT, ROW_PX, rowSvg, STEP_PX, GAP_PX } from './svg'
-import { type Kind, blankSvg, echoInk, emberInk, haloInk, heatInk, litInk, sparkSvg, sparkTop, cellsOf, tailSvg, treeSvg, typeInk } from './glow'
+import { type Kind, blankSvg, echoInk, emberInk, haloInk, heatInk, litInk, POUR_MS, pourSvg, sparkTop, cellsOf, tailSvg, treeSvg, typeInk } from './glow'
 import { COLD, heat, rolled } from './heat'
-import { ECHO_POWER, ECHO_STEP_MS, LAND_MS, litNames, WAVE_MS, WAVE_STEP_MS } from './litname'
+import { ECHO_POWER, ECHO_STEP_MS, litNames, WAVE_MS, WAVE_STEP_MS } from './litname'
 import { fusesOf } from './fuse'
 import { weigh, shortPath } from './util'
 import type { HitProps } from './hit'
@@ -179,7 +179,8 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
   }
   const linesOf = (id: string) => (t.diff[id] ?? [0, 0]).reduce((sum, x) => sum + x, 0)
   const most = Math.max(1, ...deskParts.map(p => (p.n.kind === 'dir' && p.r.open ? 0 : linesOf(p.n.id))))
-  const litRow = spark?.stops.at(-1)?.row
+  const flow = spark && heat.focus ? heat.focus : null
+  const litRow = flow && flow.mode !== 'ebb' ? spark?.stops.at(-1)?.row : undefined
   const rows = deskParts.map((p, k) => {
     const isDir = p.n.kind === 'dir'
     const onPath = path.get(p.n.id)
@@ -233,7 +234,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
     )
   }
   const isStrong = (r: Drawable) => r.level === 0 && r.kind === 'write' && !r.isDir
-  const landAt = (heat.focus?.at ?? now) + LAND_MS
+  const landAt = (heat.focus?.at ?? now) + POUR_MS
   const isPlain = (r: Drawable) => !r.p.isLink && !r.p.parts.some(x => x.hit)
   const focused = rows.find(r => r.k === litRow)
   const echoes = focused && heat.isBusy ? rows
@@ -274,7 +275,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
   const changed = rows.filter(r => r.lines)
   const says = changed.slice(0, 12).map(r => `${r.p.n.name} ${r.p.cells['+']?.t ?? '+0'} ${r.p.cells['-']?.t ?? '−0'}`).join(', ')
   const drop = spark ? sparkTop(spark.stops) : 0
-  const comet = spark ? sparkSvg(g, spark.stops, heat.focus?.at ?? 0, now) : null
+  const pour = spark && flow ? pourSvg(g, spark.stops, flow.at, flow.mode, flow.isFull) : null
   return (
     <Box key="branches" position="relative" flexDirection="row">
       {marked.map(r => (
@@ -296,10 +297,10 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
           isDim: r.isQuiet && r.level === COLD,
         })), fuses)} alt={`${rows.length} files and folders`} width={wide} height={rows.length * ROW_PX} />
       </Box>
-      {comet && spark ? (
+      {pour && spark ? (
         <Box key="fuse" position="absolute" top={0} left={0} right={0} bottom={0} overflow="hidden" flexDirection="column">
           {drop ? <Svg key="fuse-drop" source={blankSvg(1, drop * ROW_PX)} alt="" width={1} height={drop * ROW_PX} /> : null}
-          <Svg key="fuse-svg" source={comet.source} alt="Claude is editing here" width={comet.width} height={((spark.stops.at(-1)?.row ?? 0) - drop + 2) * ROW_PX} />
+          <Svg key="fuse-svg" source={pour.source} alt="Claude is editing here" width={pour.width} height={((spark.stops.at(-1)?.row ?? 0) - drop + 2) * ROW_PX} />
         </Box>
       ) : null}
       {HALOS.map(([key, blur]) => halo(key, blur))}

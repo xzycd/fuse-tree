@@ -3,9 +3,10 @@ import { BRANCH_ROW } from './consts'
 import { ui } from './state'
 import { inside } from './tree'
 import { redraw } from './redraw'
-import type { Kind, Roll } from './glow'
+import { EBB_MS, type Flow, type Kind, type Roll } from './glow'
 
 type Touch = { at: number; kind: Kind }
+type Focus = { id: string; at: number; since: number; mode: Flow; isFull: boolean; ebbAt: number }
 
 export const COLD = 4
 export const COMBO_MS = 45_000
@@ -34,7 +35,7 @@ export const heat = {
   rolls: new Map<string, Roll>(),
   trail: [] as { id: string; at: number }[],
   slots: { root: '', count: 0 },
-  focus: null as { id: string; at: number; since: number } | null,
+  focus: null as Focus | null,
 }
 
 function levelOf(t: Touch, now: number): number {
@@ -82,13 +83,16 @@ export function latestWrite(root: string, now: number, isHeld = false): { id: st
   return last
 }
 
-export function focusAt(root: string, now: number): { id: string; at: number } | null {
+export function focusAt(root: string, now: number): Focus | null {
   const last = latestWrite(root, now, true)
   const held = heat.focus
+  if (held && (held.mode === 'ebb' ? now - held.ebbAt < EBB_MS : held.mode === 'flow' && !(last && heat.isBusy)) && inside(root, held.id) && (!last || last.at <= held.at)) return (heat.focus = { ...held, mode: 'ebb', ebbAt: held.ebbAt || now })
   if (!last) return (heat.focus = null)
   if (held && held.id !== last.id && inside(root, held.id) && now - held.since < DWELL_MS) return held
   const next = heat.touches.get(last.id)
-  heat.focus = { id: last.id, at: next?.at ?? last.at, since: held?.id === last.id ? held.since : now }
+  const at = next?.at ?? last.at
+  const isSame = held?.id === last.id && held.mode !== 'ebb'
+  heat.focus = { id: last.id, at, since: isSame ? held.since : now, mode: heat.isBusy ? 'flow' : 'pour', isFull: isSame && (held.isFull || held.at !== at), ebbAt: 0 }
   return heat.focus
 }
 

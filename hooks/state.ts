@@ -149,7 +149,7 @@ export const tree: Tree = {
 
 type Vcs = {
   gitStamp: string | null
-  dirty: { root: string; files: Record<string, Change>; renamed: string[] }
+  dirty: { root: string; files: Record<string, Change>; renamed: string[]; modules: string[] }
   queuedReads: string[]
   activityId: number
   background: Map<string, Background>
@@ -157,7 +157,7 @@ type Vcs = {
 
 export const vcs: Vcs = {
   gitStamp: null,
-  dirty: { root: '', files: {}, renamed: [] },
+  dirty: { root: '', files: {}, renamed: [], modules: [] },
   queuedReads: [],
   activityId: 0,
   background: new Map<string, Background>(),
