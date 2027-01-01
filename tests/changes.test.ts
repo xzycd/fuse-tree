@@ -53,6 +53,11 @@ test('/fuse changes: a renamed file keeps the word after an edit, and a name kee
   expect((await reply($)).split('\n').slice(2)).toEqual(['- `__init__.py`', '- `moved.ts` +2 −1 renamed', '- `` odd`name.ts ``'])
 })
 
+test('/fuse changes: a submodule is named as one and its pointer is not counted as a line', { timeoutMs: 20_000 }, async ($, on) => {
+  await start($, on, WORLD({ status: '## main\0 M vendor/lib\0R  b\0a\0', numstat: ':100644 100644 8b13789 8b13789 R100\0a\0b\0:160000 160000 2c7184d 0000000 M\0vendor/lib\0' + '4\t0\t\0a\0b\0' + '1\t1\tvendor/lib\0' }))
+  expect(await reply($)).toBe('`~/proj`: 2 files changed on `main` +4\n\n- `b` +4 renamed\n- `vendor/lib` submodule')
+})
+
 test('/fuse changes: says so when git fails instead of repeating the last list', { timeoutMs: 20_000 }, async ($, on) => {
   const w = WORLD()
   await start($, on, w)

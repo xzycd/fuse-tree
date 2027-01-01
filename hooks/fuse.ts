@@ -3,7 +3,7 @@ import { byHeat, COLD, focusAt, heat, levelAt } from './heat'
 import type { Kind, Stop } from './glow'
 import { ancestorsOf, inside } from './tree'
 
-export type Fuse = { id: string; level: number; kind: Kind; stops: Stop[] }
+export type Fuse = { id: string; level: number; kind: Kind; stops: Stop[]; isPoured?: boolean }
 
 const FUSES = 6
 
@@ -15,6 +15,7 @@ export function fusesOf(root: string, rows: readonly Row[], now: number, canSpar
     .map(([id, t]) => ({ id, level: levelAt(id, now), at: t.at, kind: t.kind }))
     .filter(t => t.level < COLD)
     .sort((a, b) => byHeat(a, b) || b.at - a.at)
+  if (!canSpark) heat.focus = null
   const live = canSpark ? focusAt(root, now) : null
   let spark: Fuse | null = null
   for (const t of hot) {
@@ -31,7 +32,10 @@ export function fusesOf(root: string, rows: readonly Row[], now: number, canSpar
     if (!id) continue
     const fuse = byRow.get(id) ?? { id, level: t.level, kind: t.kind, stops }
     byRow.set(id, fuse)
-    if (live?.id === t.id) spark = fuse
+    if (live?.id === t.id) {
+      spark = fuse
+      fuse.isPoured = live.mode !== 'ebb'
+    }
   }
   return { fuses: [...byRow.values()], spark }
 }

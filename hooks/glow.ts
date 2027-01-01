@@ -1,3 +1,4 @@
+import { BEAT_MS } from './light'
 import { CHEVRON_PX, DESK, DESK_GIT, GUT_PX, ICON_PX, ICONS, type IconName, ROW_PX, STEP_PX } from './svg'
 
 export type Glow = { name: string; ink: string; edge: string; off: string; accent: string; head: string; deep: string; read: string; add: string; del: string; commit: string; warn: string; text: string; mute: string }
@@ -75,9 +76,7 @@ const fade = (g: Glow, tone: string, level: number): string => mix(tone, g.mute,
 
 const NS = 'http://www.w3.org/2000/svg'
 const MONO = `ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace`
-const BURST_MS = 900
 const BURST_LIVE_MS = 1_100
-const HIT = 0.6
 const WINDOW_ROWS = 16
 
 const n1 = (v: number) => +v.toFixed(1)
@@ -136,19 +135,20 @@ export function lanes(rows: readonly { depth: number }[]): string {
 
 export type Node = { depth: number; chevron: 'open' | 'closed' | null; icon: IconName; ink: string; chevronInk: string; isDim: boolean }
 
-export type Wire = { stops: readonly Stop[]; level: number; kind: Kind }
+export type Wire = { stops: readonly Stop[]; level: number; kind: Kind; isPoured?: boolean }
 
 export function treeSvg(g: Glow, width: number, rows: readonly Node[], wires: readonly Wire[]): string {
   const h = Math.max(1, rows.length * ROW_PX)
   const order = [...wires].sort((a, b) => Number(b.kind === 'read') - Number(a.kind === 'read') || b.level - a.level)
   const bands = order.map(w => {
     const last = w.stops[w.stops.length - 1]
-    return last && w.kind === 'write' ? band(laneX(last.depth) + 6, last.row, w.level) : ''
+    return last && w.kind === 'write' && !w.isPoured ? band(laneX(last.depth) + 6, last.row, w.level) : ''
   }).join('')
   const warm = order.map(w => {
     const d = trail(w.stops, 0)
     if (w.kind === 'read') return `<path d="${d}" stroke="${heatInk(g, w.level, 'read')}" stroke-dasharray="1 3.5" opacity="${[1, 0.9, 0.7, 0.5][w.level]}"/>`
     if (w.kind === 'commit') return `<path d="${d}" stroke="${g.commit}" stroke-width="1.25" opacity="${[1, 1, 0.6, 0.3][w.level]}"/>`
+    if (w.isPoured) return `<path d="${d}" stroke="${g.deep}" stroke-width="1.25"/>`
     const color = [g.head, g.accent, mix(g.accent, g.deep, 0.5), g.deep][w.level] ?? g.deep
     const bloom = w.level < 3 ? `<path d="${d}" stroke="${g.accent}" stroke-width="4" opacity="${[0.32, 0.2, 0.08][w.level]}"/>` : ''
     return `${bloom}<path d="${d}" stroke="${color}" stroke-width="1.25"/>`
@@ -252,7 +252,16 @@ export function sparkTop(stops: readonly Stop[]): number {
   return last ? Math.max(0, last.row - WINDOW_ROWS) : 0
 }
 
-export function sparkSvg(g: Glow, stops: readonly Stop[], at: number, now: number): { source: string; width: number } {
+export type Flow = 'pour' | 'flow' | 'ebb'
+
+export const POUR_MS = 720
+export const EBB_MS = 800
+const BEATS = 3
+const LAND = (POUR_MS / BEAT_MS) * 100
+const FALL = 'cubic-bezier(.5,.04,.72,.62)'
+const SPLASH = [[-15, -9, 1.5], [-6, -15, 1.1], [7, -13, 1.6], [18, -8, 1.1]] as const
+
+export function pourSvg(g: Glow, stops: readonly Stop[], at: number, mode: Flow, isFull: boolean): { source: string; width: number } {
   const last = stops[stops.length - 1]
   if (!last) return { source: '', width: 0 }
   const top = sparkTop(stops)
@@ -260,19 +269,47 @@ export function sparkSvg(g: Glow, stops: readonly Stop[], at: number, now: numbe
   const h = (last.row - top + 2) * ROW_PX
   const y = rowY(last.row) - shift
   const x = laneX(last.depth) + (last.dir ? -8 : 5)
-  const width = x + 220
-  const d = trail(stops.filter(s => s.row >= top), shift)
-  const rest = `<circle cx="${x}" cy="${y}" r="5" fill="${g.accent}" opacity=".4"/><circle cx="${x}" cy="${y}" r="2.4" fill="#ffffff"/>`
-  if (!isLive(at, now)) return { width, source: svg(width, h, '', '', rest) }
-  const pct = Math.round(HIT * 100)
-  const flecks = [[-35, 9], [8, 12], [38, 10]] as const
-  const css = [
-    `.run{animation:run ${BURST_MS}ms cubic-bezier(.45,.02,.75,.7) both}@keyframes run{0%{stroke-dashoffset:22;opacity:1}${pct}%{stroke-dashoffset:-90;opacity:1}${pct + 6}%,100%{stroke-dashoffset:-100;opacity:0}}`,
-    `.hit{animation:hit ${BURST_MS}ms ease-out both}@keyframes hit{0%,${pct - 4}%{opacity:.2}${pct}%,100%{opacity:1}}`,
-    ...flecks.map(([deg, far], i) => `.f${i}{animation:f${i} ${BURST_MS}ms cubic-bezier(.1,.7,.3,1) both}@keyframes f${i}{0%,${pct - 1}%{opacity:0;transform:rotate(${deg}deg)}${pct}%{opacity:1;transform:rotate(${deg}deg) translateX(3px)}${pct + 28}%,100%{opacity:0;transform:rotate(${deg}deg) translateX(${far}px)}}`),
+  const width = x + 250
+  const near = x + 30
+  const start = laneX(last.depth) + 6
+  const seen = stops.filter(s => s.row >= top)
+  const d = trail(seen, shift)
+  const joints = seen.filter(s => s.dir && s !== last).map(s => `M${laneX(s.depth) - 7} ${rowY(s.row) - shift}a7 7 0 1 0 14 0a7 7 0 1 0-14 0`).join('')
+  const beat = mode === 'flow' ? `${BEAT_MS}ms linear ${BEATS} both` : `${BEAT_MS}ms linear both`
+  const tube = (cls: string, w: number, color: string, more = '') => `<path class="${cls}" d="${d}" pathLength="100" stroke="${color}" stroke-width="${w}" ${more}/>`
+  const whole = 'stroke-dasharray="100 200"'
+  const bead = (cls: string, w: number, color: string) => tube(`once ${cls}`, w, color, 'stroke-dasharray=".01 300"')
+  const defs = [
+    bandDefs(g),
+    `<filter id="goo" filterUnits="userSpaceOnUse" x="0" y="0" width="${near}" height="${h}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.5" result="b"/><feColorMatrix in="b" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 9 -3" result="body"/><feGaussianBlur in="body" stdDeviation=".9" result="bump"/><feSpecularLighting in="bump" surfaceScale="2.6" specularConstant="1.1" specularExponent="16" lighting-color="${mix(g.head, '#ffffff', 0.55)}" result="shine"><feDistantLight azimuth="225" elevation="42"/></feSpecularLighting><feComposite in="shine" in2="body" operator="in" result="gloss"/><feMerge><feMergeNode in="body"/><feMergeNode in="gloss"/></feMerge></filter>`,
+    `<linearGradient id="fluid" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${x}" y2="${y}"><stop offset="0" stop-color="${mix(g.accent, g.deep, 0.75)}"/><stop offset=".6" stop-color="${g.accent}"/><stop offset="1" stop-color="${mix(g.accent, g.head, 0.45)}"/></linearGradient>`,
+    `<filter id="far" filterUnits="userSpaceOnUse" x="0" y="0" width="${near}" height="${h}"><feGaussianBlur stdDeviation="4"/></filter>`,
+    `<linearGradient id="pool" gradientUnits="userSpaceOnUse" x1="${start}" x2="${start + 220}"><stop offset="0" stop-color="${g.accent}" stop-opacity=".5"/><stop offset=".3" stop-color="${g.accent}" stop-opacity=".42"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></linearGradient>`,
+    `<clipPath id="row"><rect x="${start}" y="${y - ROW_PX / 2 + 1}" width="240" height="${ROW_PX - 2}" rx="5"/></clipPath>`,
+    joints ? `<mask id="joints" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${h}"><rect width="${width}" height="${h}" fill="#fff"/><path d="${joints}" fill="#000"/></mask>` : '',
   ].join('')
-  const comet = [[22, g.accent, 4.5, 0.4], [22, g.head, 1.6, 1], [5, '#ffffff', 2.2, 1]].map(([len, color, w, o]) => `<path class="once run" d="${d}" pathLength="100" stroke-dasharray="${len} 300" stroke="${color}" stroke-width="${w}" stroke-opacity="${o}"/>`).join('')
-  return { width, source: svg(width, h, '', css, `<g id="n${at}" class="hit">${rest}</g><g fill="none" stroke-linecap="round" stroke-linejoin="round">${comet}<g transform="translate(${x} ${y})" stroke="#ffffff" stroke-width="1.2">${flecks.map((_, i) => `<path class="once f${i}" d="M3 0h4"/>`).join('')}</g></g>`) }
+  const fill = mode === 'ebb'
+    ? `.fill{animation:ebb ${EBB_MS}ms cubic-bezier(.5,0,.8,.6) both}@keyframes ebb{to{stroke-dashoffset:-100}}.pod{animation:sink ${EBB_MS + 200}ms ease-in both}@keyframes sink{70%{opacity:1}100%{opacity:0;transform:scale(.3)}}`
+    : isFull ? '' : `.fill{animation:fill ${POUR_MS}ms ${FALL} both}@keyframes fill{from{stroke-dashoffset:100}}`
+  const fall = (cls: string, wait: number) => `.${cls}{animation:fall ${beat};animation-delay:${wait}ms}`
+  const css = mode === 'ebb' ? fill : [
+    fill,
+    `@keyframes fall{0%{stroke-dashoffset:0;opacity:1;animation-timing-function:${FALL}}${n1(LAND)}%{stroke-dashoffset:-100;opacity:1}${n1(LAND + 0.1)}%,100%{stroke-dashoffset:-100;opacity:0}}`,
+    isFull ? '' : `.row{animation:row ${POUR_MS + 420}ms both}@keyframes row{0%,${n1((POUR_MS / (POUR_MS + 420)) * 100)}%{opacity:.12}100%{opacity:1}}`,
+    fall('b0', 0), fall('b1', 90), fall('b2', 210),
+    `.pod{animation:pod ${beat}}@keyframes pod{0%,${n1(LAND - 1)}%{transform:scale(${isFull ? 1 : 0.4})}${n1(LAND + 3)}%{transform:scale(1.7,1.25)}${n1(LAND + 9)}%{transform:scale(.88,1.12)}${n1(LAND + 15)}%{transform:scale(1.1,.94)}${n1(LAND + 22)}%,100%{transform:none}}`,
+    `.wash{animation:wash ${beat}}@keyframes wash{0%,${n1(LAND)}%{transform:translateX(-250px);opacity:1;animation-timing-function:cubic-bezier(.12,.62,.25,1)}${n1(LAND + 36)}%{transform:none;opacity:.85}100%{transform:translateX(6px);opacity:0}}`,
+    ...SPLASH.map(([dx, dy], i) => `.s${i}{animation:s${i} ${beat}}@keyframes s${i}{0%,${n1(LAND)}%{transform:none;opacity:0;animation-timing-function:cubic-bezier(.1,.7,.4,1)}${n1(LAND + 0.5)}%{opacity:1}${n1(LAND + 7)}%{transform:translate(${dx * 0.7}px,${dy}px);opacity:1;animation-timing-function:cubic-bezier(.6,0,.9,.5)}${n1(LAND + 15)}%,100%{transform:translate(${dx}px,${9 + i}px);opacity:0}}`),
+  ].join('')
+  const isMoving = mode !== 'ebb'
+  const row = `<g class="row">${band(start, last.row - top, 0)}</g>`
+  const beads = isMoving ? bead('b0', 8.5, 'url(#fluid)') + bead('b1', 6.5, 'url(#fluid)') + bead('b2', 5, 'url(#fluid)') : ''
+  const pod = `<circle class="pod" style="transform-origin:${x}px ${y}px" cx="${x}" cy="${y}" r="4" fill="url(#fluid)"/>`
+  const splash = isMoving ? SPLASH.map(([, , r], i) => `<circle class="once s${i}" cx="${x}" cy="${y}" r="${r + 1}" fill="url(#fluid)"/>`).join('') : ''
+  const front = `M${x - 20} ${y - 12}H${x + 226}q8 2 6 7t5 6q4 4-3 7t-8 4H${x - 20}z`
+  const wash = isMoving ? `<g clip-path="url(#row)"><path class="once wash" d="${front}" fill="url(#pool)"/></g>` : ''
+  const mask = joints ? ' mask="url(#joints)"' : ''
+  return { width, source: svg(width, h, defs, css, `<g id="n${at}"${isMoving ? '' : ' class="once"'}>${isMoving ? row : ''}${wash}<g fill="none" stroke-linecap="round" stroke-linejoin="round"${mask}><g filter="url(#far)" opacity=".6">${tube('fill', 5, 'url(#fluid)', whole)}${isMoving ? bead('b0', 12, g.accent) : ''}</g><g filter="url(#goo)">${tube('fill', 3, 'url(#fluid)', whole)}${beads}${pod}${splash}</g></g></g>`) }
 }
 
 export const blankSvg = (w: number, h: number) => `<svg xmlns="${NS}" width="${w}" height="${h}"/>`

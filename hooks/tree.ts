@@ -206,12 +206,19 @@ export function parseGit(stdout: string, root: string, prefix: string): GitStatu
   return { git, ignored, untrackedDirs, branch, files, renamed }
 }
 
-export function parseNumstat(stdout: string, root: string, prefix: string, into: Record<string, [number, number]>): void {
+export function parseNumstat(stdout: string, root: string, prefix: string, into: Record<string, [number, number]>): string[] {
   const map = mapper(root, prefix)
+  const modules = new Set<string>()
   const parts = stdout.split('\0')
   for (let i = 0; i < parts.length; i++) {
     const rec = parts[i] ?? ''
     if (!rec) continue
+    if (rec.startsWith(':')) {
+      i += /[RC]\d*$/.test(rec) ? 2 : 1
+      const path = /^:(160000 |\d+ 160000 )/.test(rec) ? map(parts[i] ?? '') : null
+      if (path) modules.add(path)
+      continue
+    }
     const m = rec.match(/^(-|\d+)\t(-|\d+)\t(.*)$/s)
     if (!m) continue
     let path = m[3] ?? ''
@@ -223,10 +230,11 @@ export function parseNumstat(stdout: string, root: string, prefix: string, into:
     const add = m[1] === '-' ? 0 : Number(m[1])
     const del = m[2] === '-' ? 0 : Number(m[2])
     const abs = map(path)
-    if (!abs) continue
+    if (!abs || modules.has(abs)) continue
     const prev = into[abs] ?? [0, 0]
     into[abs] = [prev[0] + add, prev[1] + del]
   }
+  return [...modules]
 }
 
 export function rollUp(diff: Record<string, [number, number]>, root: string): Record<string, [number, number]> {

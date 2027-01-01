@@ -1,8 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 import { BRANCH_ROW } from '../hooks/consts'
 import { hitProps } from '../hooks/deskrows'
+import { fusesOf } from '../hooks/fuse'
 import { rowAt } from '../hooks/hit'
-import { cellsOf, comboSvg, GLOWS, glowOf, heatInk, litTicks, reactorSvg, soft, tailSvg, tallySvg, treeSvg, trailSvg, typeInk, washSvg } from '../hooks/glow'
+import { cellsOf, comboSvg, GLOWS, glowOf, heatInk, litTicks, pourSvg, reactorSvg, soft, tailSvg, tallySvg, treeSvg, trailSvg, typeInk, washSvg } from '../hooks/glow'
 import { COLD, chargeAt, comboNow, douse, focusAt, heat, hottestIn, ignite, latestWrite, levelAt, rolled, warmest } from '../hooks/heat'
 import { type Ran, type World, has, kids, mountPane, propsOf, texts, world } from './world'
 
@@ -150,6 +151,93 @@ test('the spark stays on a file for over a second before it moves, and the last 
   ignite({ [d]: 'orange' }, T0 + 4_000)
   expect(heat.trail.map(t => t.id)).toEqual([a, d, c])
   douse()
+})
+
+test('the pour runs three beats and stops by itself, and every beat lands when the name lights', () => {
+  const stops = [{ row: 0, depth: 0, dir: true }, { row: 3, depth: 1, dir: false }]
+  for (const g of GLOWS) for (const mode of ['pour', 'flow', 'ebb'] as const) for (const isFull of [true, false]) {
+    const { source } = pourSvg(g, stops, T0, mode, isFull)
+    expect(source).not.toContain('infinite')
+    expect(source).not.toMatch(/undefined|NaN/)
+    expect(source).toContain('prefers-reduced-motion')
+    expect(source.includes(`<g id="n${T0}" class="once">`)).toBe(mode === 'ebb')
+  }
+  expect(pourSvg(GLOWS[0]!, stops, T0, 'flow', false).source).toContain('2400ms linear 3 both')
+  expect(pourSvg(GLOWS[0]!, stops, T0, 'flow', false).source).toContain('30%{stroke-dashoffset:-100;opacity:1}')
+  expect(pourSvg(GLOWS[0]!, [], T0, 'flow', false)).toEqual({ source: '', width: 0 })
+})
+
+test('a drained file stays dry until it is written again, and a running pour is never restarted', () => {
+  douse()
+  heat.isBusy = true
+  heat.busyAt = T0
+  ignite({ [file]: 'orange' }, T0)
+  const first = focusAt(root, T0 + 100)
+  expect(first).toMatchObject({ mode: 'flow', isFull: false })
+  expect(focusAt(root, T0 + 5_000)).toBe(first)
+  heat.isBusy = false
+  expect(focusAt(root, T0 + 5_100)?.mode).toBe('ebb')
+  expect(focusAt(root, T0 + 5_500)?.ebbAt).toBe(T0 + 5_100)
+  expect(focusAt(root, T0 + 5_950)).toBe(null)
+  heat.isBusy = true
+  heat.busyAt = T0 + 5_960
+  expect(focusAt(root, T0 + 5_970)).toBe(null)
+  ignite({ [file]: 'orange' }, T0 + 7_000)
+  expect(focusAt(root, T0 + 7_000)).toMatchObject({ mode: 'flow', isFull: false })
+  ignite({ [file]: 'orange' }, T0 + 8_000)
+  expect(focusAt(root, T0 + 8_000)).toMatchObject({ mode: 'flow', isFull: true })
+  douse()
+  ignite({ [file]: 'orange' }, T0)
+  const loose = focusAt(root, T0)
+  heat.isBusy = true
+  heat.busyAt = T0 + 1_000
+  expect(focusAt(root, T0 + 1_000)).toBe(loose)
+  douse()
+})
+
+test('turning the glow off forgets the pour, so turning it on again drains nothing', () => {
+  douse()
+  heat.isBusy = true
+  heat.busyAt = T0
+  ignite({ [file]: 'orange' }, T0)
+  focusAt(root, T0)
+  fusesOf(root, [], T0 + 1_000, false)
+  heat.isBusy = false
+  expect(fusesOf(root, [], T0 + 60_000, true).spark).toBe(null)
+  expect(heat.focus).toBe(null)
+  douse()
+})
+
+test('desktop: liquid pours to the edited file, keeps one drawing while it runs, stays full for the next edit, and drains when the turn ends', { timeoutMs: 20_000, options: { follow: 'on' } }, async ($, on) => {
+  douse()
+  const clock = world(on, WORLD(), [])
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_$, e) => ({ text: e.answer }))
+  const ui = await mountPane($, clock, root, 'desktop')
+  const pour = async () => drawn(drawings(await ui.drawn()), /editing here/) ?? ''
+  const edit = async (ms: number) => {
+    await $.tool.call({ tool: 'Edit', file_path: file, old_string: 'a', new_string: 'b' })
+    await clock.advance(ms)
+    await clock.settle()
+  }
+  await $.turn.start({ turnId: 't1', text: '' })
+  await edit(200)
+  const first = await pour()
+  expect(first).toContain('@keyframes fill')
+  await clock.advance(40_000)
+  await clock.settle()
+  expect(await pour()).toBe(first)
+  await edit(200)
+  const second = await pour()
+  expect(second).toContain('@keyframes fall')
+  expect(second).not.toContain('@keyframes fill')
+  await $.turn.complete({ turnId: 't1', answer: '', durationMs: 0, isAborted: false, reason: 'answer' })
+  await clock.settle()
+  expect(await pour()).toContain('@keyframes ebb')
+  await clock.advance(700_000)
+  await clock.settle()
+  expect(await pour()).toBe('')
+  await ui.unmount()
 })
 
 test('desktop: edits in a closed folder leave every row where it was and light the folder', { timeoutMs: 20_000 }, async ($, on) => {

@@ -3,9 +3,10 @@ import { BRANCH_ROW } from './consts'
 import { ui } from './state'
 import { inside } from './tree'
 import { redraw } from './redraw'
-import type { Kind, Roll } from './glow'
+import { EBB_MS, type Flow, type Kind, type Roll } from './glow'
 
 type Touch = { at: number; kind: Kind }
+type Focus = { id: string; at: number; since: number; mode: Flow; isFull: boolean; ebbAt: number }
 
 export const COLD = 4
 export const COMBO_MS = 45_000
@@ -34,7 +35,7 @@ export const heat = {
   rolls: new Map<string, Roll>(),
   trail: [] as { id: string; at: number }[],
   slots: { root: '', count: 0 },
-  focus: null as { id: string; at: number; since: number } | null,
+  focus: null as Focus | null,
 }
 
 function levelOf(t: Touch, now: number): number {
@@ -82,13 +83,19 @@ export function latestWrite(root: string, now: number, isHeld = false): { id: st
   return last
 }
 
-export function focusAt(root: string, now: number): { id: string; at: number } | null {
+export function focusAt(root: string, now: number): Focus | null {
   const last = latestWrite(root, now, true)
-  const held = heat.focus
+  const held = heat.focus && inside(root, heat.focus.id) ? heat.focus : null
+  if (held && (!last || last.at <= held.at)) {
+    if (held.mode === 'flow' && !(last && heat.isBusy)) return (heat.focus = { ...held, mode: 'ebb', ebbAt: now })
+    if (held.mode === 'ebb') return now - held.ebbAt < EBB_MS ? held : null
+  }
   if (!last) return (heat.focus = null)
-  if (held && held.id !== last.id && inside(root, held.id) && now - held.since < DWELL_MS) return held
-  const next = heat.touches.get(last.id)
-  heat.focus = { id: last.id, at: next?.at ?? last.at, since: held?.id === last.id ? held.since : now }
+  if (held && held.id !== last.id && held.mode !== 'ebb' && now - held.since < DWELL_MS) return held
+  const at = heat.touches.get(last.id)?.at ?? last.at
+  const same = held?.id === last.id && held.mode !== 'ebb' ? held : null
+  if (same?.at === at) return same
+  heat.focus = { id: last.id, at, since: same?.since ?? now, mode: heat.isBusy ? 'flow' : 'pour', isFull: Boolean(same), ebbAt: 0 }
   return heat.focus
 }
 

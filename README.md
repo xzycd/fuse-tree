@@ -2,7 +2,7 @@
 
 A file tree for Claude Code that shows where Claude is working and otherwise stays where you put it.
 
-![The pane in three colour sets, with light running through the names of edited files](docs/light.webp)
+![The pane in three colour sets, with liquid pouring down to the file being edited and light running through its name](docs/light.webp)
 
 - The last three files Claude changed keep fixed rows at the top. Click one to find it in the tree.
 - While Claude works, a light runs through the letters of the file it is editing, the way the CLI lights its own working verb. The file then cools over ten minutes.
@@ -36,7 +36,7 @@ Two things keep moving while Claude works, and end within a few seconds of it st
 
 Both pause when the window loses focus. Everything else plays once:
 
-- A spark runs down the branch to the file being edited. It stays on a file for at least 1.2 seconds, so quick edits across several files don't make it flicker.
+- Liquid pours down the branch to the file being edited, splashes into it, and the name lights from there. Two more drops follow, then the branch stays full until the next edit and drains when Claude finishes. It stays on a file for at least 1.2 seconds, so quick edits across several files don't make it flicker.
 - New ticks on the ring light up one after another, and the squares on the edited row fill in with a short white peak.
 - The line count rolls to its new value, last digit first.
 - A chain that reaches 10, 25, 50 or 100 edits sends a white lap around the ring.
