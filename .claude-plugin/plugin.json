@@ -17,7 +17,7 @@
     "theme": {
       "type": "string",
       "title": "Glow colour",
-      "description": "match: follow the theme picked with /hud theme when the usage-hud mod is on, and ember otherwise. The rest name one colour set each. Draws on the desktop and phone apps; the terminal keeps its own colours.",
+      "description": "match: follow the theme picked with /hud theme when the usage-hud mod is on, and ember otherwise. The rest name one colour set each. Draws on the desktop app; the terminal keeps its own colours.",
       "default": "match",
       "options": [
         "match",

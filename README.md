@@ -52,7 +52,7 @@ Both pause when the window loses focus. Everything else plays once:
 
 Settings are in `/config` under fuse-tree. `Glow colour` takes ember, ice, mint, gold, violet or mono, or follows `/hud theme` when usage-hud is on. `Glow and motion` off keeps the colours and stops everything moving; the system's reduced motion setting does the same.
 
-The glow draws in the desktop app. The phone app gets a simpler page with the same colours: lines added and removed, the last three files, and up to 60 changed files by folder, each with its own line counts. Nothing moves or opens there. The terminal gets the plainer tree this mod started from, which scrolls to Claude's edits unless `Follow Claude` is `off`.
+The glow draws in the desktop app. The phone app does not show it: over Remote Control, [what a mod draws appears only on your computer](https://code.claude.com/docs/en/plugins/mods/overview#where-mods-run) (checked January 2027). A simpler page is ready for an app that does ask for one, with the same colours, the last three files, and up to 60 changed files by folder with their line counts. It has not been seen on a real phone. The terminal gets the plainer tree this mod started from, which scrolls to Claude's edits unless `Follow Claude` is `off`.
 
 ## Cost per edit
 
