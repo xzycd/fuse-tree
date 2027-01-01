@@ -274,7 +274,7 @@ export function pourSvg(g: Glow, stops: readonly Stop[], at: number, mode: Flow,
   const start = laneX(last.depth) + 6
   const seen = stops.filter(s => s.row >= top)
   const d = trail(seen, shift)
-  const joints = seen.filter(s => s.dir).map(s => `M${laneX(s.depth) - 7} ${rowY(s.row) - shift}a7 7 0 1 0 14 0a7 7 0 1 0-14 0`).join('')
+  const joints = seen.filter(s => s.dir && s !== last).map(s => `M${laneX(s.depth) - 7} ${rowY(s.row) - shift}a7 7 0 1 0 14 0a7 7 0 1 0-14 0`).join('')
   const beat = mode === 'flow' ? `${BEAT_MS}ms linear ${BEATS} both` : `${BEAT_MS}ms linear both`
   const tube = (cls: string, w: number, color: string, more = '') => `<path class="${cls}" d="${d}" pathLength="100" stroke="${color}" stroke-width="${w}" ${more}/>`
   const whole = 'stroke-dasharray="100 200"'
@@ -309,7 +309,7 @@ export function pourSvg(g: Glow, stops: readonly Stop[], at: number, mode: Flow,
   const front = `M${x - 20} ${y - 12}H${x + 226}q8 2 6 7t5 6q4 4-3 7t-8 4H${x - 20}z`
   const wash = isMoving ? `<g clip-path="url(#row)"><path class="once wash" d="${front}" fill="url(#pool)"/></g>` : ''
   const mask = joints ? ' mask="url(#joints)"' : ''
-  return { width, source: svg(width, h, defs, css, `<g id="n${at}">${isMoving ? row : ''}${wash}<g fill="none" stroke-linecap="round" stroke-linejoin="round"${mask}><g filter="url(#far)" opacity=".6">${tube('fill', 5, 'url(#fluid)', whole)}${isMoving ? bead('b0', 12, g.accent) : ''}</g><g filter="url(#goo)">${tube('fill', 3, 'url(#fluid)', whole)}${beads}${pod}${splash}</g></g></g>`) }
+  return { width, source: svg(width, h, defs, css, `<g id="n${at}"${isMoving ? '' : ' class="once"'}>${isMoving ? row : ''}${wash}<g fill="none" stroke-linecap="round" stroke-linejoin="round"${mask}><g filter="url(#far)" opacity=".6">${tube('fill', 5, 'url(#fluid)', whole)}${isMoving ? bead('b0', 12, g.accent) : ''}</g><g filter="url(#goo)">${tube('fill', 3, 'url(#fluid)', whole)}${beads}${pod}${splash}</g></g></g>`) }
 }
 
 export const blankSvg = (w: number, h: number) => `<svg xmlns="${NS}" width="${w}" height="${h}"/>`

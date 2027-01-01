@@ -85,14 +85,17 @@ export function latestWrite(root: string, now: number, isHeld = false): { id: st
 
 export function focusAt(root: string, now: number): Focus | null {
   const last = latestWrite(root, now, true)
-  const held = heat.focus
-  if (held && (held.mode === 'ebb' ? now - held.ebbAt < EBB_MS : held.mode === 'flow' && !(last && heat.isBusy)) && inside(root, held.id) && (!last || last.at <= held.at)) return (heat.focus = { ...held, mode: 'ebb', ebbAt: held.ebbAt || now })
+  const held = heat.focus && inside(root, heat.focus.id) ? heat.focus : null
+  if (held && (!last || last.at <= held.at)) {
+    if (held.mode === 'flow' && !(last && heat.isBusy)) return (heat.focus = { ...held, mode: 'ebb', ebbAt: now })
+    if (held.mode === 'ebb') return now - held.ebbAt < EBB_MS ? held : null
+  }
   if (!last) return (heat.focus = null)
-  if (held && held.id !== last.id && inside(root, held.id) && now - held.since < DWELL_MS) return held
-  const next = heat.touches.get(last.id)
-  const at = next?.at ?? last.at
-  const isSame = held?.id === last.id && held.mode !== 'ebb'
-  heat.focus = { id: last.id, at, since: isSame ? held.since : now, mode: heat.isBusy ? 'flow' : 'pour', isFull: isSame && (held.isFull || held.at !== at), ebbAt: 0 }
+  if (held && held.id !== last.id && held.mode !== 'ebb' && now - held.since < DWELL_MS) return held
+  const at = heat.touches.get(last.id)?.at ?? last.at
+  const same = held?.id === last.id && held.mode !== 'ebb' ? held : null
+  if (same?.at === at) return same
+  heat.focus = { id: last.id, at, since: same?.since ?? now, mode: heat.isBusy ? 'flow' : 'pour', isFull: Boolean(same), ebbAt: 0 }
   return heat.focus
 }
 

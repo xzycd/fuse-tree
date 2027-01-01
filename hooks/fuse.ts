@@ -15,6 +15,7 @@ export function fusesOf(root: string, rows: readonly Row[], now: number, canSpar
     .map(([id, t]) => ({ id, level: levelAt(id, now), at: t.at, kind: t.kind }))
     .filter(t => t.level < COLD)
     .sort((a, b) => byHeat(a, b) || b.at - a.at)
+  if (!canSpark) heat.focus = null
   const live = canSpark ? focusAt(root, now) : null
   let spark: Fuse | null = null
   for (const t of hot) {
