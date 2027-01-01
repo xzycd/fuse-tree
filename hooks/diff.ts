@@ -1,7 +1,7 @@
 export type DiffLine = { kind: ' ' | '+' | '-' | '@'; text: string; old: number; new: number }
-export type DiffSegment = { title: string; source: string }
+type DiffSegment = { title: string; source: string }
 
-export function parseDiff(patch: string): DiffLine[] {
+function parseDiff(patch: string): DiffLine[] {
   const out: DiffLine[] = []
   let old = 0
   let cur = 0

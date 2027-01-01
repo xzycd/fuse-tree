@@ -7,21 +7,21 @@ import { focusPane, shortPath } from './util'
 import { jumpBlurCancel, jumpClose, jumpInput, jumpTo } from './jump'
 import { redraw } from './redraw'
 
-export const GOTO_LIMIT = 50
+const GOTO_LIMIT = 50
 const GOTO_LINK_STATS = 100
 const PATH_START = /^(~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/])/
 
-export function pathParts(text: string): { head: string; frag: string } {
+function pathParts(text: string): { head: string; frag: string } {
   const cut = text.lastIndexOf('/')
   return { head: text.slice(0, cut + 1), frag: text.slice(cut + 1) }
 }
 
-export function folderMatches(names: string[], frag: string): string[] {
+function folderMatches(names: string[], frag: string): string[] {
   const want = frag.toLowerCase()
   return names.filter(n => n.toLowerCase().startsWith(want) && (want.startsWith('.') || !n.startsWith('.'))).sort(collator.compare)
 }
 
-export function completion(head: string, frag: string, names: string[]): string {
+function completion(head: string, frag: string, names: string[]): string {
   if (frag === '..' || (frag === '~' && !head)) return `${frag}/`
   const [first, ...rest] = names
   if (first === undefined) return ''

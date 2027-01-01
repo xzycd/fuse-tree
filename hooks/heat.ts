@@ -9,7 +9,7 @@ type Touch = { at: number; kind: Kind }
 type Focus = { id: string; at: number; since: number; mode: Flow; isFull: boolean; ebbAt: number }
 
 export const COLD = 4
-export const COMBO_MS = 45_000
+const COMBO_MS = 45_000
 
 const COOLS: Record<Kind, readonly number[]> = {
   write: [6_000, 30_000, 120_000, 600_000],
@@ -46,12 +46,6 @@ function levelOf(t: Touch, now: number): number {
 export function levelAt(id: string, now: number): number {
   const t = heat.touches.get(id)
   return t ? levelOf(t, now) : COLD
-}
-
-export function hottestIn(dir: string, now: number): number {
-  let best = COLD
-  for (const [id, t] of heat.touches) if (inside(dir, id)) best = Math.min(best, levelOf(t, now))
-  return best
 }
 
 export const byHeat = (a: { level: number; kind: Kind }, b: { level: number; kind: Kind }): number =>
@@ -149,7 +143,7 @@ function nextStep(now: number): number {
 }
 
 export async function coolDown($: EngineInterface): Promise<void> {
-  if (!ui.nativeScroll && !ui.hasPhone) return
+  if (!ui.nativeScroll) return
   const now = await $.clock.now()
   const next = nextStep(now)
   heat.timer?.cancel()

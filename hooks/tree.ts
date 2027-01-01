@@ -2,7 +2,7 @@ import type { Branch, FileNode, FileTree, Theme } from '../types'
 import { stronger } from './icons'
 import { compileRegex, compileSpans } from './regex'
 
-export type Entry = { name: string; kind: 'file' | 'dir' | 'other'; mtimeMs: number; size: number; isLink: boolean }
+type Entry = { name: string; kind: 'file' | 'dir' | 'other'; mtimeMs: number; size: number; isLink: boolean }
 export type Row = { node: FileNode; depth: number; open: boolean }
 
 export const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
@@ -135,7 +135,7 @@ export function replaceChildren(nodes: FileNode[], listed: Map<string, FileNode[
   return [...out.map(n => (listed.has(n.id) ? { ...n, loaded: true } : n)), ...fresh]
 }
 
-export type GitStatus = {
+type GitStatus = {
   git: Record<string, string>
   ignored: string[]
   untrackedDirs: string[]
@@ -146,7 +146,7 @@ export type GitStatus = {
 
 export type Change = 'new' | 'mod' | 'del'
 
-export function parseBranch(record: string): Branch {
+function parseBranch(record: string): Branch {
   const body = record.replace(/^## /, '')
   if (body.startsWith('HEAD (no branch)')) return { head: 'detached', upstream: '', ahead: 0, behind: 0 }
   const head = body.match(/^(?:No commits yet on |Initial commit on )?(.+?)(?:\.\.\.|\s|$)/)?.[1] ?? body
@@ -301,7 +301,7 @@ export function badPattern(query: string, regex: boolean): boolean {
   return compileRegex(q, false) === null
 }
 
-export type Matcher = ((text: string) => boolean) & { partial: boolean }
+type Matcher = ((text: string) => boolean) & { partial: boolean }
 
 export function matcher(query: string, cased: boolean, regex: boolean): Matcher | null {
   const q = query.trim()

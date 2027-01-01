@@ -14,7 +14,7 @@ type Op =
   | { op: 'eol' }
   | { op: 'match' }
 
-export const MAX_PROGRAM = 2000
+const MAX_PROGRAM = 2000
 const MAX_REPEAT = 100
 const MAX_WORK = 20000
 

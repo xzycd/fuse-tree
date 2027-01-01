@@ -93,7 +93,7 @@ const BAND_PX = 230
 const bandDefs = (g: Glow) => `<linearGradient id="band"><stop offset="0" stop-color="${g.accent}" stop-opacity=".42"/><stop offset=".45" stop-color="${g.accent}" stop-opacity=".12"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></linearGradient><linearGradient id="rim" x2=".6"><stop offset="0" stop-color="${g.head}" stop-opacity=".5"/><stop offset="1" stop-color="${g.head}" stop-opacity="0"/></linearGradient>`
 const band = (x: number, row: number, level: number) => (level <= 2 ? `<g opacity="${[1, 0.55, 0.25][level]}"><rect x="${x}" y="${row * ROW_PX + 1}" width="${BAND_PX}" height="${ROW_PX - 2}" rx="5" fill="url(#band)"/>${level ? '' : `<rect x="${x + 0.5}" y="${row * ROW_PX + 1.5}" width="${BAND_PX - 1}" height="${ROW_PX - 3}" rx="4.5" fill="none" stroke="url(#rim)"/>`}</g>` : '')
 
-export const laneX = (depth: number) => GUT_PX + depth * STEP_PX + STEP_PX / 2
+const laneX = (depth: number) => GUT_PX + depth * STEP_PX + STEP_PX / 2
 const rowY = (row: number) => row * ROW_PX + ROW_PX / 2
 
 export type Stop = { row: number; depth: number; dir: boolean }
@@ -135,7 +135,7 @@ export function lanes(rows: readonly { depth: number }[]): string {
 
 export type Node = { depth: number; chevron: 'open' | 'closed' | null; icon: IconName; ink: string; chevronInk: string; isDim: boolean }
 
-export type Wire = { stops: readonly Stop[]; level: number; kind: Kind; isPoured?: boolean }
+type Wire = { stops: readonly Stop[]; level: number; kind: Kind; isPoured?: boolean }
 
 export function treeSvg(g: Glow, width: number, rows: readonly Node[], wires: readonly Wire[]): string {
   const h = Math.max(1, rows.length * ROW_PX)
@@ -185,7 +185,7 @@ const GIT_SLOTS = [42, 35, 36, 49, 16] as const
 
 export type Roll = { from: number; to: number; at: number }
 
-export type Tail = { added: number; removed: number; metric: string; metricInk: string; label: string; labelInk: string; share: number; level: number; isBanned: boolean; meter?: Roll }
+type Tail = { added: number; removed: number; metric: string; metricInk: string; label: string; labelInk: string; share: number; level: number; isBanned: boolean; meter?: Roll }
 
 export function cellsOf(added: number, removed: number, share: number): { lit: number; adds: number } {
   const total = added + removed

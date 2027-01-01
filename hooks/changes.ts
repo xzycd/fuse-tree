@@ -1,5 +1,4 @@
 import type { EngineInterface } from 'claude-code'
-import type { FileTree } from '../types'
 import { detectRepo, refreshGit } from './gitstate'
 import { heat } from './heat'
 import { tree, vcs } from './state'
@@ -11,14 +10,6 @@ export const LIST_MAX = 30
 
 const many = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 const counted = ([plus, minus]: [number, number]) => [plus ? `+${plus}` : '', minus ? `−${minus}` : ''].filter(Boolean).join(' ')
-
-export function changesOf(t: FileTree) {
-  const files = vcs.dirty.root === t.root ? vcs.dirty.files : {}
-  const changed = Object.keys(files).sort()
-  const touched = t.touched.filter(id => inside(t.root, id))
-  const tally = t.top ? (changed.length ? `${many(changed.length, 'file')} changed` : '') : `${many(touched.length, 'file')} touched, no git here`
-  return { files, changed, touched, tally }
-}
 
 // The reply is drawn as markdown, so names go in code marks or __init__.py loses its underscores.
 function code(name: string): string {
@@ -36,19 +27,20 @@ export async function changesText($: EngineInterface): Promise<string> {
   const t = await get($)
   const where = code(shortPath(t.root))
   if (t.top && (vcs.dirty === before || vcs.dirty.root !== t.root)) return `git status did not answer in ${where}, so there is no list of changes.`
-  const { files, changed, touched, tally } = changesOf(t)
+  const { files, renamed, modules } = vcs.dirty
+  const touched = t.touched.filter(id => inside(t.root, id))
   const wordsOf = (id: string) => {
     if (t.git[id] === 'U') return ['conflict']
-    if (vcs.dirty.modules.includes(id)) return ['submodule', files[id] === 'new' ? 'new' : files[id] === 'del' ? 'deleted' : '']
-    const kind = files[id] === 'new' ? 'new' : files[id] === 'del' ? 'deleted' : vcs.dirty.renamed.includes(id) ? 'renamed' : ''
+    if (modules.includes(id)) return ['submodule', files[id] === 'new' ? 'new' : files[id] === 'del' ? 'deleted' : '']
+    const kind = files[id] === 'new' ? 'new' : files[id] === 'del' ? 'deleted' : renamed.includes(id) ? 'renamed' : ''
     return [counted(t.diff[id] ?? [0, 0]), kind]
   }
   const latest = heat.trail.slice().sort((x, y) => y.at - x.at).map(x => x.id).filter(id => touched.includes(id))
-  const list = t.top ? changed : [...new Set([...latest, ...touched.slice().reverse()])]
+  const list = t.top ? Object.keys(files).sort() : [...new Set([...latest, ...touched.slice().reverse()])]
   const b = t.top ? t.branch : null
   const head = [
     `${where}:`,
-    tally || 'no changes',
+    t.top ? (list.length ? `${many(list.length, 'file')} changed` : 'no changes') : `${many(list.length, 'file')} touched, no git here`,
     b ? `on ${code(b.head)}` : '',
     b?.upstream && b.ahead ? `↑${b.ahead}` : '',
     b?.upstream && b.behind ? `↓${b.behind}` : '',
