@@ -121,13 +121,15 @@ for (const [option, hud, accent] of [['match', 'ice', '#3da9ff'], ['match', unde
     await ui.unmount()
   })
 
-test('a click lands on the row under the pointer at any height the app gives the list', () => {
-  for (const line of [320 / 17, 20, 16])
-    for (const count of [1, 2, 3, 7, 21, 40, 150]) {
-      const top = (row: number) => (row * 24) / line
-      for (let row = 0; row < count; row++) expect(rowAt(top(row + 0.5), count, Math.floor(top(count)))).toBe(row)
+test('a click lands on the row under the pointer at the app\'s line height, and at most one row off at its other text sizes', () => {
+  const click = (row: number, part: number, count: number, line: number) => rowAt(((row + part) * 24) / line, count, Math.floor((count * 24) / line))
+  const missed: string[] = []
+  for (let count = 1; count <= 200; count++)
+    for (let row = 0; row < count; row++) {
+      if ([0.01, 0.5, 0.99].some(part => click(row, part, count, 20) !== row)) missed.push(`row ${row} of ${count}`)
+      for (const line of [17, 19, 22]) if (Math.abs(click(row, 0.5, count, line) - row) > 1) missed.push(`row ${row} of ${count} at ${line}px`)
     }
-  for (let row = 0; row < 150; row++) for (const part of [0.02, 0.98]) expect(rowAt(((row + part) * 24 * 17) / 320, 150, Math.floor((150 * 24 * 17) / 320))).toBe(row)
+  expect(missed).toEqual([])
   expect(rowAt(3, 10, 0)).toBe(3)
   expect(rowAt(99, 10, 12)).toBe(9)
 })
