@@ -9,6 +9,7 @@ import { scopeSearch, search } from './search'
 import { sortBy } from './order'
 import { zjump, gotoMode } from './state'
 import type { Seg } from './rows'
+import { FILL } from './consts'
 
 export function columnsOf($: EngineInterface, c: Look & Layout & Grid) {
   const { e, t, Box, Text, Button, Client, Svg, desk, theme, accentInk, accentText, mutedInk, tint, glow, now, widths } = c
@@ -17,7 +18,7 @@ export function columnsOf($: EngineInterface, c: Look & Layout & Grid) {
     <Box key="scope-chip" position="relative" flexShrink={0} flexDirection="row" alignItems="center" marginLeft={1} paddingX={1} backgroundColor={DESK.toolOn}>
       <Text color={accentText}>{`in ${scopeName}`}</Text>
       <Text color={glow(mutedInk, 'scope')} hover={{ color: lighten(mutedInk) }}>{' ×'}</Text>
-      <Box position="absolute" top={0} left={0} right={0} bottom={0}>
+      <Box {...FILL}>
         <Client key="button-scope" module="./button.tsx" props={{ id: 'scope', label: '', dim: false } satisfies ButtonProps} width="100%" height="100%" />
       </Box>
     </Box>
@@ -36,7 +37,7 @@ export function columnsOf($: EngineInterface, c: Look & Layout & Grid) {
       <Box key={`sort-${col}`} position="relative" flexShrink={0} flexDirection="row" alignItems="center">
         <Text color={glow(color, `sort-${col}`)} hover={{ color: lighten(color) }} weight={active ? 'semibold' : 'regular'}>{label}</Text>
         {mark ? <Text dimColor>{mark}</Text> : null}
-        <Box position="absolute" top={0} left={0} right={0} bottom={0}>
+        <Box {...FILL}>
           <Client key={`button-sort-${col}`} module="./button.tsx" props={{ id: `sort-${col}`, label: '', dim: !active } satisfies ButtonProps} width="100%" height="100%" />
         </Box>
       </Box>

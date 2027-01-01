@@ -122,9 +122,12 @@ for (const [option, hud, accent] of [['match', 'ice', '#3da9ff'], ['match', unde
   })
 
 test('a click lands on the row under the pointer at any height the app gives the list', () => {
-  const mid = (row: number, count: number, height: number) => ((row + 0.5) * height) / count
-  for (const [count, height] of [[1, 1.2], [7, 8], [150, 180], [40, 40], [12, 30]] as const)
-    for (const row of [0, Math.floor(count / 2), count - 1]) expect(rowAt(mid(row, count, height), count, height)).toBe(row)
+  for (const line of [320 / 17, 20, 16])
+    for (const count of [1, 2, 3, 7, 21, 40, 150]) {
+      const top = (row: number) => (row * 24) / line
+      for (let row = 0; row < count; row++) expect(rowAt(top(row + 0.5), count, Math.floor(top(count)))).toBe(row)
+    }
+  for (let row = 0; row < 150; row++) for (const part of [0.02, 0.98]) expect(rowAt(((row + part) * 24 * 17) / 320, 150, Math.floor((150 * 24 * 17) / 320))).toBe(row)
   expect(rowAt(3, 10, 0)).toBe(3)
   expect(rowAt(99, 10, 12)).toBe(9)
 })

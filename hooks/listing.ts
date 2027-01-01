@@ -205,7 +205,7 @@ export async function sinceNow($: EngineInterface, writes: boolean): Promise<Sin
   if (os !== 'darwin' || !writes) return { ms, mark: '', os }
   const mark = `${((await $.env.get('TMPDIR')) || '/tmp').replace(/\/+$/, '')}/fuse-${await $.session.id()}-${++markId}.mark`
   try {
-    await $.process.run(['touch', mark], { timeoutMs: 3_000 })
+    await $.fs.write(mark, '')
     return { ms, mark, os }
   } catch {
     return { ms, mark: '', os }

@@ -135,8 +135,8 @@ test('macOS Claude Code app: desktop pane draws, selects, opens with open', { ti
   const finds = ran.filter(a => a[0] === 'find')
   expect(finds.length).toBeGreaterThan(0)
   expect(finds.every(f => f.includes('-newer') && !f.includes('-newermt'))).toBe(true)
-  expect(ran.some(a => a[0] === 'touch' && a[1]?.startsWith('/var/folders/x/T/fuse-'))).toBe(true)
-  expect(ran).toContainEqual(['remove', ran.find(a => a[0] === 'touch')?.[1]])
+  expect(ran.some(a => a[0] === 'write' && a[1]?.startsWith('/var/folders/x/T/fuse-'))).toBe(true)
+  expect(ran).toContainEqual(['remove', ran.find(a => a[0] === 'write')?.[1]])
   await ui.unmount()
 })
 
@@ -4342,10 +4342,9 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(await sentTo($)).toContain(`refers to it: ${root}/c.txt`)
     await click(`${root}/a.txt`, { ctrl: true })
     await clock.settle()
-    await $.prompt.submit({ text: 'look at @d.txt', wait: false, origin: { kind: 'composer' } })
+    const sent = JSON.stringify((await $.prompt.submit({ text: 'look at @d.txt', wait: false, origin: { kind: 'composer' } })).context)
     await clock.settle()
     expect(await marked()).toEqual(['a.txt', 'c.txt'])
-    const sent = await sentTo($)
     expect(sent).toContain(`refers to them:\\n${root}/c.txt\\n${root}/a.txt`)
     expect(sent).not.toContain(`${root}/d.txt`)
     await ui.unmount()
@@ -5101,6 +5100,33 @@ test('y, Y and u copy the marks while a content search has no matches', { timeou
   await search.unmount()
 })
 
+test('Claude is told about a selection once, and again only when it changes, is cleared, or the conversation is compacted or rewound', { timeoutMs: 20_000 }, async ($, on) => {
+  const root = '/home/k/proj'
+  const clock = world(on, RANGE_WORLD(root), [])
+  on('session.compact', (_$, e) => ({ messages: e.messages }))
+  on('session.load', () => ({ skip: 'test' }))
+  await $.session.start({ cwd: root, surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const { ui, click } = await rangeMount($, 'desktop')
+  await click(`${root}/a.txt`)
+  await clock.advance(1000)
+  expect(await sentTo($)).toContain(`refers to it: ${root}/a.txt`)
+  expect(await sentTo($)).not.toContain('file tree')
+  await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  expect(await sentTo($)).toContain(`refers to it: ${root}/a.txt`)
+  await click(`${root}/b.txt`)
+  await clock.advance(1000)
+  expect(await sentTo($)).toContain(`refers to it: ${root}/b.txt`)
+  expect(await sentTo($)).not.toContain('file tree')
+  await $.session.load({ messages: [] })
+  expect(await sentTo($)).toContain(`refers to it: ${root}/b.txt`)
+  await click(`${root}/b.txt`, { ctrl: true })
+  await clock.advance(1000)
+  expect(await sentTo($)).toContain('The file tree selection is now empty.')
+  expect(await sentTo($)).not.toContain('file tree')
+  await ui.unmount()
+})
+
 test('content search results tell Claude about the highlighted hit: the first as they arrive, then the one keys or the wheel move to, not the old tree selection', { timeoutMs: 20_000 }, async ($, on) => {
   const root = '/home/k/proj'
   const clock = world(on, grepWorld(root, 'a.ts\x001\x00needle\nb.md\x002\x00needle\n'), [])
@@ -5662,6 +5688,7 @@ test('Follow work without /cd keeps the tree on the repo it moved to while the w
   const a = '/home/k/a', b = '/home/k/b'
   const w: World = { ...WORK_WORLD(a, b), noCd: true }
   w.dirs[a] = [['b.ts', 'file'], ['c.ts', 'file'], ['d.ts', 'file'], ['e.ts', 'file']]
+  on('session.compact', (_$, e) => ({ messages: e.messages }))
   const ran: Ran = []
   const { ui, root, edits, clock } = await workSession($, on, w, ran)
   await edits(b)
@@ -5670,7 +5697,10 @@ test('Follow work without /cd keeps the tree on the repo it moved to while the w
   await clock.advance(1000)
   await ui.post({ key: 'v' }, { in: 'rows' })
   await clock.settle()
-  const marked = async () => JSON.stringify(await ui.drawn()).includes('1 marked') && (await selected($)).includes(`${b}/c.ts`)
+  const marked = async () => {
+    await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+    return JSON.stringify(await ui.drawn()).includes('1 marked') && (await selected($)).includes(`${b}/c.ts`)
+  }
   expect(await marked()).toBe(true)
   await clock.advance(200_000)
   await edits(b)

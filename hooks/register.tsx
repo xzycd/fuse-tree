@@ -37,6 +37,7 @@ const IDLE_POLLS = 5
 
 let gitPoll: Timer | null = null
 let polls = 0
+let told = ''
 
 export const register: Register = (on, options: FuseOptions) => {
   readOptions(options)
@@ -245,7 +246,19 @@ export const register: Register = (on, options: FuseOptions) => {
 
   on('ui.message', onMessage)
 
+  on('session.compact', async (_$, e, next) => {
+    const result = await next(e)
+    if (!e.agentId) told = ''
+    return result
+  })
+
+  on('session.load', (_$, e, next) => {
+    told = ''
+    return next(e)
+  })
+
   on('session.end', async ($, e, next) => {
+    told = ''
     tree.cached = null
     tree.session += 1
     douse()
@@ -328,8 +341,10 @@ export const register: Register = (on, options: FuseOptions) => {
     const context = [...(e.context ?? [])]
     const picked = picks(t)
     const live = (await Promise.all(picked.ids.map(async p => ((await exists($, p)) ? p : '')))).filter(Boolean)
-    if (picked.marked && live.length) context.push(`The user has marked these entries in the file tree; "these" or "them" in the prompt likely refers to them:\n${live.join('\n')}`)
-    else if (!picked.marked && live[0]) context.push(`The user has this file selected in the file tree; "this" or "it" in the prompt likely refers to it: ${live[0]}`)
+    const note = picked.marked && live.length
+      ? `The user has marked these entries in the file tree; "these" or "them" in the prompt likely refers to them:\n${live.join('\n')}`
+      : !picked.marked && live[0] ? `The user has this file selected in the file tree; "this" or "it" in the prompt likely refers to it: ${live[0]}` : ''
+    if (note !== told) context.push(note || 'The file tree selection is now empty.')
     const mentions = [...e.text.matchAll(/@([^\s"'`]+)/g)]
       .map(m => (m[1] ?? '').replace(/[.,;:!?)]+$/, ''))
       .filter(Boolean)
@@ -349,7 +364,9 @@ export const register: Register = (on, options: FuseOptions) => {
         if (found.length) await reveal($, found)
       })()
     }
-    return next(context.length ? { ...e, context } : e)
+    const result = await next(context.length ? { ...e, context } : e)
+    if (result.drop === undefined) told = note
+    return result
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {

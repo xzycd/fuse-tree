@@ -4,7 +4,8 @@ export type HitProps = { id: string; keys?: false } | { base: string; ids: strin
 type State = { row: number; isDown: boolean }
 type Ref = { props: HitProps; key: object; row: number; unpoint?: () => void; unkey?: () => void; untick?: () => void }
 
-const ROW_CELLS = 1.2
+// A row is 24px and the app's line 18.82px or 20px; the height comes in whole lines, so a known step is exact where height / count drifts.
+const STEPS = [1.275, 1.2]
 
 let active: object | null = null
 let last = { key: '', at: 0 }
@@ -12,7 +13,7 @@ const alive = new WeakMap<object, number>()
 const refs = new WeakMap<object, Ref>()
 
 export function rowAt(y: number, count: number, height: number): number {
-  const step = !height ? 1 : Math.abs(height - count * ROW_CELLS) <= 1 ? ROW_CELLS : height / count
+  const step = !height ? 1 : STEPS.find(s => Math.floor(count * s) === height) ?? (height + 0.5) / count
   return Math.max(0, Math.min(count - 1, Math.floor(y / step)))
 }
 
