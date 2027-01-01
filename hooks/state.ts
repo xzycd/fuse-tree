@@ -128,6 +128,7 @@ export const machine: Machine = {
 }
 
 type Tree = {
+  boot: Promise<void> | null
   cached: FileTree | null
   snapshot: Timer | null
   watcher: { key: string; stop: () => void } | null
@@ -137,6 +138,7 @@ type Tree = {
 }
 
 export const tree: Tree = {
+  boot: null,
   cached: null,
   snapshot: null,
   watcher: null,
@@ -147,7 +149,7 @@ export const tree: Tree = {
 
 type Vcs = {
   gitStamp: string | null
-  dirty: { root: string; files: Record<string, Change> }
+  dirty: { root: string; files: Record<string, Change>; renamed: string[] }
   queuedReads: string[]
   activityId: number
   background: Map<string, Background>
@@ -155,7 +157,7 @@ type Vcs = {
 
 export const vcs: Vcs = {
   gitStamp: null,
-  dirty: { root: '', files: {} },
+  dirty: { root: '', files: {}, renamed: [] },
   queuedReads: [],
   activityId: 0,
   background: new Map<string, Background>(),

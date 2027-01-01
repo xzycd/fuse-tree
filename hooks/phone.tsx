@@ -1,4 +1,5 @@
 import type { EngineInterface, RenderElement, RenderInputOf } from 'claude-code'
+import { changesOf } from './changes'
 import { COLD, comboNow, coolDown, heat, warmest } from './heat'
 import { emberInk, heatInk, type Kind, mix } from './glow'
 import { refreshGit } from './gitstate'
@@ -19,7 +20,6 @@ type Row = { id: string; name: string; level: number; kind: Kind }
 let askedFor = ''
 
 const nameOf = (id: string) => id.slice(id.lastIndexOf('/') + 1)
-const many = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 
 export async function renderPhone($: EngineInterface, e: PhoneEvent): Promise<RenderElement> {
   await watchFrame($)
@@ -33,8 +33,7 @@ export async function renderPhone($: EngineInterface, e: PhoneEvent): Promise<Re
     askedFor = t.root
     void refreshGit($)
   }
-  const files = vcs.dirty.root === t.root ? vcs.dirty.files : {}
-  const changed = Object.keys(files).sort()
+  const { files, changed, tally } = changesOf(t)
   const shown = changed.slice(0, PHONE_FILES)
   const [added, removed] = t.diff[t.root] ?? [0, 0]
   const combo = comboNow(now)
@@ -68,8 +67,6 @@ export async function renderPhone($: EngineInterface, e: PhoneEvent): Promise<Re
   const heading = (key: string, text: string) => (
     <Box key={key} paddingX="md" paddingTop="lg" paddingBottom="xs"><Text color={g.mute} size="footnote" weight="semibold">{text}</Text></Box>
   )
-  const touched = t.touched.filter(id => inside(t.root, id)).length
-  const state = t.top ? [changed.length ? `${many(changed.length, 'file')} changed` : '', b ? `on ${b.head}` : ''].filter(Boolean).join(' ') : `${many(touched, 'file')} touched, no git here`
   return (
     <Box flexDirection="column" minHeight={Math.max(1, e.props.scroll?.bodyRows ?? 1)} backgroundColor={g.ink} paddingY="md">
       <Box key="phone-head" flexDirection="row" alignItems="center" paddingX="md" gap="sm">
@@ -83,7 +80,7 @@ export async function renderPhone($: EngineInterface, e: PhoneEvent): Promise<Re
           ) : null}
           <Box key="phone-state">
             <Text size="footnote" color={g.mute}>
-              {state}
+              {[tally, t.top && b ? `on ${b.head}` : ''].filter(Boolean).join(' ')}
               {b?.upstream && b.ahead ? <Text color={g.commit}>{`  ↑${b.ahead}`}</Text> : null}
               {b?.upstream && b.behind ? <Text color={g.warn}>{`  ↓${b.behind}`}</Text> : null}
             </Text>
