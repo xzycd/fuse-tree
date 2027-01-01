@@ -27,6 +27,7 @@ import { readOptions } from './options'
 import { onMessage } from './messages'
 import { renderPane } from './pane'
 import { renderPhone } from './phone'
+import { changesText } from './changes'
 import { douse } from './heat'
 import { redraw } from './redraw'
 
@@ -48,7 +49,7 @@ export const register: Register = (on, options: FuseOptions) => {
     guarding.guardsLoaded = null
     void loadGuards($)
     tree.cached ??= { ...emptyTree(''), ...(await $.state.get(TREE)).value }
-    await $.command.register({ name: 'fuse', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd unless Pinned root is set, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
+    await $.command.register({ name: 'fuse', description: 'Show or hide the file tree; args: [path | open | changes | keys] (no path = cwd unless Pinned root is set, open = never hide, changes = list changed files as text, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
     if (settings.palette.unknown.length) void $.ui.toast(`fuse-tree palette: ignored ${settings.palette.unknown.join(' ')}; use key=#hex with fg, bg, accent, muted, urgent, selection, hover, jump, added, modified, renamed, add or del`)
     const windows = (await osName($)) === 'win32'
     useDrives(windows)
@@ -103,6 +104,7 @@ export const register: Register = (on, options: FuseOptions) => {
   on('command.run', { command: 'fuse' }, async ($, e) => {
     const given = (e.args ?? '').trim()
     if (given === 'keys') return { text: await bindKeys($, machine.home) }
+    if (given === 'changes') return { text: await changesText($) }
     const mine = given ? undefined : (await $.ui.panes().catch(() => [])).find(p => p.id === PANE)
     if (mine?.isShown) {
       settings.noDock = true
