@@ -70,7 +70,7 @@ async function readGit($: EngineInterface): Promise<void> {
     for (const path of Object.keys(diff)) if (files[path] === 'new' || isIgnored(root, path)) delete diff[path]
     for (const path of Object.keys(files)) if (isIgnored(root, path)) delete files[path]
     const gitShown = Object.fromEntries(Object.entries(parsed.git).filter(([path]) => !isIgnored(root, path)))
-    vcs.dirty = { root, files }
+    vcs.dirty = { root, files, renamed: parsed.renamed }
     await patch($, cur =>
       cur.root === root
         ? {

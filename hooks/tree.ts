@@ -141,6 +141,7 @@ export type GitStatus = {
   untrackedDirs: string[]
   branch: Branch | null
   files: Record<string, Change>
+  renamed: string[]
 }
 
 export type Change = 'new' | 'mod' | 'del'
@@ -165,6 +166,7 @@ export function parseGit(stdout: string, root: string, prefix: string): GitStatu
   const ignored: string[] = []
   const untrackedDirs: string[] = []
   const files: Record<string, Change> = {}
+  const renamed: string[] = []
   let branch: Branch | null = null
   const parts = stdout.split('\0')
   for (let i = 0; i < parts.length; i++) {
@@ -179,6 +181,7 @@ export function parseGit(stdout: string, root: string, prefix: string): GitStatu
     if (xy[0] === 'R' || xy[0] === 'C') i++
     const path = map(raw)
     if (!path) continue
+    if (xy[0] === 'R') renamed.push(path)
     if (xy === '!!') {
       ignored.push(path)
       continue
@@ -200,7 +203,7 @@ export function parseGit(stdout: string, root: string, prefix: string): GitStatu
       dir = dirname(dir)
     }
   }
-  return { git, ignored, untrackedDirs, branch, files }
+  return { git, ignored, untrackedDirs, branch, files, renamed }
 }
 
 export function parseNumstat(stdout: string, root: string, prefix: string, into: Record<string, [number, number]>): void {

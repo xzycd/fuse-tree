@@ -1,5 +1,5 @@
 import type { EngineInterface, RenderElement, RenderInputOf } from 'claude-code'
-import { changesOf, LIST_MAX } from './changes'
+import { changesOf } from './changes'
 import { COLD, comboNow, coolDown, heat, warmest } from './heat'
 import { emberInk, heatInk, type Kind, mix } from './glow'
 import { refreshGit } from './gitstate'
@@ -11,6 +11,7 @@ import { dirname, inside, relative } from './tree'
 
 export type PhoneEvent = RenderInputOf<'Pane', 'mobile'>
 
+export const PHONE_FILES = 60
 const SHADES = [0.7, 0.82, 0.9]
 const COUNT_COLS = 5
 
@@ -32,8 +33,8 @@ export async function renderPhone($: EngineInterface, e: PhoneEvent): Promise<Re
     askedFor = t.root
     void refreshGit($)
   }
-  const { files, changed, state } = changesOf(t)
-  const shown = changed.slice(0, LIST_MAX)
+  const { files, changed, tally } = changesOf(t)
+  const shown = changed.slice(0, PHONE_FILES)
   const [added, removed] = t.diff[t.root] ?? [0, 0]
   const combo = comboNow(now)
   const b = t.branch
@@ -79,7 +80,7 @@ export async function renderPhone($: EngineInterface, e: PhoneEvent): Promise<Re
           ) : null}
           <Box key="phone-state">
             <Text size="footnote" color={g.mute}>
-              {state}
+              {[tally, t.top && b ? `on ${b.head}` : ''].filter(Boolean).join(' ')}
               {b?.upstream && b.ahead ? <Text color={g.commit}>{`  ↑${b.ahead}`}</Text> : null}
               {b?.upstream && b.behind ? <Text color={g.warn}>{`  ↓${b.behind}`}</Text> : null}
             </Text>

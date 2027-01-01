@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 import { type Engine, expect, test } from 'claude-code/testing'
 import { GLOWS } from '../hooks/glow'
-import { LIST_MAX } from '../hooks/changes'
+import { PHONE_FILES } from '../hooks/phone'
 import { emptyTree } from '../hooks/tree'
 import { type Ran, type World, has, kids, mountPane, paneProps, propsOf, world } from './world'
 
@@ -113,10 +113,10 @@ test('phone: outside git it says so and still lists the last files', { timeoutMs
 })
 
 test('phone: a very long list is cut and says how many are left', { timeoutMs: 20_000 }, async ($, on) => {
-  const names = Array.from({ length: LIST_MAX + 7 }, (_, i) => `f${String(i).padStart(3, '0')}.ts`)
+  const names = Array.from({ length: PHONE_FILES + 7 }, (_, i) => `f${String(i).padStart(3, '0')}.ts`)
   const { ui } = await phone($, on, { ...WORLD(), dirs: { [root]: names.map(n => [n, 'file']) }, status: `## main\0${names.map(n => ` M ${n}\0`).join('')}`, numstat: names.map(n => `1\t0\t${n}\0`).join('') })
   const tree = await ui.drawn()
-  expect(every(tree, n => { const p = propsOf(n); return has(p, 'key') && String(p.key).startsWith('phone-file-') }).length).toBe(LIST_MAX)
+  expect(every(tree, n => { const p = propsOf(n); return has(p, 'key') && String(p.key).startsWith('phone-file-') }).length).toBe(PHONE_FILES)
   expect(said(tree)).toContain('and 7 more')
   await ui.unmount()
 })

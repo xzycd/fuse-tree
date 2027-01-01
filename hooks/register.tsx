@@ -59,7 +59,7 @@ export const register: Register = (on, options: FuseOptions) => {
     pics.pictureBase = ((await $.env.get('XDG_RUNTIME_DIR')) || (await $.env.get('TMPDIR')) || '/tmp').replace(/\/+$/, '') || '/'
     machine.home = posix(((await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '').replace(/[\\/]+$/, ''))
     vcs.activityId = Math.max(vcs.activityId, ...(await activities($)).map(a => a.id))
-    void (async () => {
+    tree.boot = (async () => {
       const ready = (async () => {
         machine.pointer = await finePointerOk($)
         const termProgram = await $.env.get('TERM_PROGRAM')
