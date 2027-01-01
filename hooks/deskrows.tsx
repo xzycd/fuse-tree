@@ -15,6 +15,7 @@ import { gotoRows } from './goto'
 import { type GrepHit, grepId } from './grep'
 import { dirname } from './tree'
 import type { RenderElement } from 'claude-code'
+import { FILL } from './consts'
 
 const DESK_TREE_CHARS = 110_000
 const GREP_CHARS = 120_000
@@ -24,7 +25,6 @@ const HALOS = [['halo-far', 0.7], ['halo-near', 0.2]] as const
 const PX_PER_COL = 8
 const LIGHTS = 4
 const LIGHT_REACH = 8
-const LIGHT_DEPTHS = 3
 const DESK_ROW_CHARS = 200
 const GREP_ROW_CHARS = 40
 
@@ -90,7 +90,7 @@ export function deskTree(c: Look & Layout & Grid & Columns & Specs & DeskRows) {
   const { t, Box, Text, Client, Svg, mutedText, plainText, theme, tint, deskSel, jumpSel, rows, shown, grepping, metricSpan, metricLabel, jumpWhen, deskGrep, deskGrepNote, grepRow, deskParts, deskStart } = c
   const strut = Svg ? <Svg source={blankSvg(1, ROW_PX)} alt="" width={1} height={ROW_PX} /> : null
   const hits = (ids: string[]) => (
-    <Box key="hits" position="absolute" top={0} left={0} right={0} bottom={0}>
+    <Box key="hits" {...FILL}>
       <Client key="hit:tree" module="./hit.tsx" props={hitProps(ids)} width="100%" height="100%" />
     </Box>
   )
@@ -194,9 +194,9 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
     return { p, k, isDir, onPath, level, kind, isWarm, isQuiet, isGone, held, isChanged, color, lines: isDir && p.r.open ? 0 : linesOf(p.n.id) }
   })
   type Drawable = (typeof rows)[number]
-  const nameOf = ({ p, color, level, kind, isDir, isGone }: Drawable) => (
+  const nameOf = ({ p, color, isGone }: Drawable) => (
     <Box key={`row:${p.n.id}`} flexGrow={1} flexDirection="row" alignItems="center">
-      <Text color={color} weight={level === 0 && kind === 'write' && !isDir ? 'semibold' : 'regular'} strikethrough={isGone || undefined} wrap="truncate-end">
+      <Text color={color} strikethrough={isGone || undefined} wrap="truncate-end">
         {p.parts.some(x => x.hit) ? p.parts.map((x, i) => (x.hit ? <Text key={`hl-${i}`} color={accentText} weight="semibold">{x.t}</Text> : x.t)) : p.n.name}
         {p.isLink ? <Text {...tint(p.linkColor)}>{` → `}</Text> : null}
       </Text>
@@ -222,7 +222,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
             <Box position="relative" flexGrow={1}>
               <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="row" alignItems="center">
                 <Svg source={blankSvg(nodeWidth(r.p.r.depth), 1)} alt="" width={nodeWidth(r.p.r.depth)} height={1} />
-                <Text color={r.ink} weight={r.level === 0 && !r.isDir ? 'semibold' : 'regular'} wrap="truncate-end">{r.p.n.name}</Text>
+                <Text color={r.ink} wrap="truncate-end">{r.p.n.name}</Text>
                 <Box flexGrow={1} />
                 <Svg source={blankSvg(tail.width, 1)} alt="" width={tail.width} height={1} />
               </Box>
@@ -233,7 +233,6 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
       </Box>
     )
   }
-  const isStrong = (r: Drawable) => r.level === 0 && r.kind === 'write' && !r.isDir
   const landAt = (heat.focus?.at ?? now) + POUR_MS
   const isPlain = (r: Drawable) => !r.p.isLink && !r.p.parts.some(x => x.hit)
   const focused = rows.find(r => r.k === litRow)
@@ -241,12 +240,10 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
     .filter(r => r.kind === 'write' && r.level <= 1 && !r.isDir && !r.isGone && r !== focused && Math.abs(r.k - focused.k) <= LIGHT_REACH)
     .sort((a, b) => Math.abs(a.k - focused.k) - Math.abs(b.k - focused.k)) : []
   const sealed = !focused && settings.shimmerOn && now - heat.commitAt < WAVE_MS ? rows.filter(r => r.kind === 'commit' && r.level < 2 && !r.isDir) : []
-  const lit = [...(focused ? [focused] : []), ...echoes, ...sealed.filter(r => r.k - (sealed[0]?.k ?? 0) <= LIGHT_REACH)].filter(isPlain).slice(0, LIGHTS)
-  const depths = [...new Set(lit.map(r => r.p.r.depth))].slice(0, LIGHT_DEPTHS)
+  const lit = [...(focused ? [focused] : []), ...echoes, ...sealed.filter(r => r.k - (sealed[0]?.k ?? 0) <= LIGHT_REACH)].filter((r, _, all) => isPlain(r) && r.p.r.depth === all[0]?.p.r.depth).slice(0, LIGHTS)
   const lightOf = (r: Drawable) => ({
     row: r.k,
     text: r.p.n.name,
-    isStrong: isStrong(r),
     at: focused ? landAt + lit.indexOf(r) * ECHO_STEP_MS : heat.commitAt + lit.indexOf(r) * WAVE_STEP_MS,
     power: focused && r !== focused ? ECHO_POWER : 1,
   })
@@ -311,7 +308,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
             <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">{run.map(nameOf)}</Box>
           </Box>
         ))}
-        {depths.map((depth, i) => litNames(c, `lit:tree:${i}`, nodeWidth(depth), rows.length, lit.filter(r => r.p.r.depth === depth).map(lightOf), !focused, e.props.bodyColumns * PX_PER_COL - tail.width))}
+        {litNames(c, 'lit:tree', nodeWidth(lit[0]?.p.r.depth ?? 0), rows.length, lit.map(lightOf), !focused, e.props.bodyColumns * PX_PER_COL - tail.width)}
       </Box>
       <Box key="tail" position="relative" flexShrink={0}><Svg key="tail-svg" source={tail.source} alt={says ? `lines changed: ${says}${changed.length > 12 ? ` and ${changed.length - 12} more` : ''}` : 'details'} width={tail.width} height={rows.length * ROW_PX} /></Box>
       {hits(rows.map(r => r.p.n.id))}

@@ -7,7 +7,7 @@ import { mix } from './glow'
 import type { VerbProps } from './verb'
 import { autoCollapseOn } from './activity'
 import { DESK, rowSvg, STEP_PX, GAP_PX, ROW_PX } from './svg'
-import { ROOT_PRESS } from './consts'
+import { FILL, ROOT_PRESS } from './consts'
 import type { HitProps } from './hit'
 import { selectRoot } from './nav'
 import { focusPane } from './util'
@@ -75,7 +75,7 @@ export function headerBar($: EngineInterface, c: Look & Toolbar) {
           {doing ? (
             <Box flexShrink={0} width={VERB_COLS} height={1.2}><Client key="verb" module="./verb.tsx" props={{ word: doing.word, at: doing.at, seen: doing.seen, isHeld: doing.held > 0, ink: mix(g.mute, g.accent, 0.35), peak: '#ffffff', glow: g.accent } satisfies VerbProps} width="100%" height="100%" /></Box>
           ) : t.top ? null : <Box flexShrink={0} marginLeft={1}><Text color={DESK.muted} size="footnote">no git</Text></Box>}
-          <Box position="absolute" top={0} left={0} right={0} bottom={0}>
+          <Box {...FILL}>
             <Client key="hit:root" module="./hit.tsx" props={{ id: ROOT_PRESS, keys: false } satisfies HitProps} width="100%" height="100%" />
           </Box>
         </Box>

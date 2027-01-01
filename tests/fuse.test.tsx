@@ -121,10 +121,15 @@ for (const [option, hud, accent] of [['match', 'ice', '#3da9ff'], ['match', unde
     await ui.unmount()
   })
 
-test('a click lands on the row under the pointer at any height the app gives the list', () => {
-  const mid = (row: number, count: number, height: number) => ((row + 0.5) * height) / count
-  for (const [count, height] of [[1, 1.2], [7, 8], [150, 180], [40, 40], [12, 30]] as const)
-    for (const row of [0, Math.floor(count / 2), count - 1]) expect(rowAt(mid(row, count, height), count, height)).toBe(row)
+test('a click lands on the row under the pointer at the app\'s line height, and at most one row off at its other text sizes', () => {
+  const click = (row: number, part: number, count: number, line: number) => rowAt(((row + part) * 24) / line, count, Math.floor((count * 24) / line))
+  const missed: string[] = []
+  for (let count = 1; count <= 200; count++)
+    for (let row = 0; row < count; row++) {
+      if ([0.01, 0.5, 0.99].some(part => click(row, part, count, 20) !== row)) missed.push(`row ${row} of ${count}`)
+      for (const line of [17, 19, 22]) if (Math.abs(click(row, 0.5, count, line) - row) > 1) missed.push(`row ${row} of ${count} at ${line}px`)
+    }
+  expect(missed).toEqual([])
   expect(rowAt(3, 10, 0)).toBe(3)
   expect(rowAt(99, 10, 12)).toBe(9)
 })

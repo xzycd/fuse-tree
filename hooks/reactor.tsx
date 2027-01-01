@@ -8,6 +8,7 @@ import { dirname, inside, relative } from './tree'
 import { ROW_PX } from './svg'
 import type { HitProps } from './hit'
 import { ECHO_POWER, ECHO_STEP_MS, litNames, WAVE_MS, WAVE_STEP_MS } from './litname'
+import { FILL } from './consts'
 
 const BEST_MIN = 3
 const TALLY_PX = 28
@@ -90,7 +91,6 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
   const lights = rows.map((r, row) => ({
     row,
     text: r.name,
-    isStrong: r.level === 0,
     at: lit ? lit.at + POUR_MS + Math.abs(row - litIndex) * ECHO_STEP_MS : heat.commitAt + row * WAVE_STEP_MS,
     power: lit && row !== litIndex ? ECHO_POWER : 1,
   })).filter(({ row }) => (lit ? row === litIndex || (heat.isBusy && rows[row]?.kind === 'write' && (rows[row]?.level ?? COLD) <= 1) : isWave && rows[row]?.kind === 'commit'))
@@ -98,7 +98,6 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
   const tail = tailSvg(g, rows.map(r => ({ added: r.added, removed: r.removed, metric: '', metricInk: '', label: '', labelInk: '', share: Math.log1p(r.added + r.removed) / Math.log1p(most), level: r.kind === 'write' ? r.level : COLD, isBanned: false })), Boolean(t.top), now)
   const strut = (width: number, tall = 1) => <Svg source={blankSvg(width, tall)} alt="" width={width} height={tall} />
   const isLong = (name: string) => dot + NAME_GAP_PX + (t.top ? tail.width : 0) + (name.length + 1) * PX_PER_CHAR > e.props.bodyColumns * PX_PER_CHAR
-  const weight = (level: number) => (level === 0 ? 'semibold' as const : 'regular' as const)
   return (
     <Box key="trail" position="relative" flexDirection="row">
       <Box position="absolute" top={0} left={0} right={0} bottom={0} overflow="hidden">
@@ -110,7 +109,7 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
             const color = r.kind === 'write' ? haloInk(g, r.level, key === 'trail-near') : null
             return (
               <Box position="relative" flexGrow={1}>
-                {color ? <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="row" alignItems="center">{strut(dot + NAME_GAP_PX)}<Text color={color} weight={weight(r.level)} wrap="truncate-end">{r.name}</Text><Box flexGrow={1} flexShrink={0} marginLeft={1} />{t.top ? strut(tail.width) : null}</Box> : null}
+                {color ? <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="row" alignItems="center">{strut(dot + NAME_GAP_PX)}<Text color={color} wrap="truncate-end">{r.name}</Text><Box flexGrow={1} flexShrink={0} marginLeft={1} />{t.top ? strut(tail.width) : null}</Box> : null}
               </Box>
             )
           })}
@@ -123,7 +122,7 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
           <Box key={`trail:${r.id}`} position="relative" flexGrow={1}>
             <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="row" alignItems="center">
               {strut(dot + NAME_GAP_PX - 1)}
-              <Box flexShrink={isLong(r.name) ? 1 : 0} overflow="hidden"><Text color={r.ink} weight={weight(r.level)} wrap="truncate-end">{r.name}</Text></Box>
+              <Box flexShrink={isLong(r.name) ? 1 : 0} overflow="hidden"><Text color={r.ink} wrap="truncate-end">{r.name}</Text></Box>
               <Box marginLeft={1} flexShrink={1} overflow="hidden"><Text {...mutedText} size="footnote" wrap="truncate-start">{isLong(r.name) ? '' : r.folder}</Text></Box>
             </Box>
           </Box>
@@ -132,7 +131,7 @@ function trailRows(c: Look & Layout, dot: number, least = 0) {
         {litNames(c, 'lit:trail', dot + NAME_GAP_PX - 1, room, lights, !lit, e.props.bodyColumns * PX_PER_CHAR - (t.top ? tail.width : 0), 1)}
       </Box>
       {t.top ? <Box position="relative" flexShrink={0}><Svg key="trail-tail" source={tail.source} alt={rows.map(r => `${r.name} +${r.added} −${r.removed}`).join(', ')} width={tail.width} height={rows.length * ROW_PX} /></Box> : null}
-      <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="column">
+      <Box {...FILL} flexDirection="column">
         <Box flexGrow={rows.length} position="relative">
           <Client key="hit:trail" module="./hit.tsx" props={{ base: '', ids: rows.map(r => r.id), keys: false } satisfies HitProps} width="100%" height="100%" />
         </Box>

@@ -1,6 +1,6 @@
 export type Run = { text: string; alpha: number }
 
-export const TICK_MS = 50
+export const TICK_MS = 33
 
 const LEAD = 2.8
 const TAIL = 7
@@ -10,7 +10,7 @@ const PASS_MS = 620
 const LETTER_MS = 60
 export const BEAT_MS = 2_400
 const REST_MS = 300
-const STEPS = 16
+const STEPS = 32
 
 const NARROW = /[ijltfrI1.,:;'"|!()[\]{} -]/
 const WIDE = /[mwMW@%]/
@@ -33,9 +33,7 @@ export function runsOf(text: string, ms: number, isOnce = false, room = Infinity
     const wide = advance(ch)
     const behind = crest - x - wide / 2
     const alpha = Math.round(Math.exp(-((behind / (behind < 0 ? FRONT_WIDTH : TAIL_WIDTH)) ** 2)) * STEPS) / STEPS
-    const last = runs[runs.length - 1]
-    if (last?.alpha === alpha) last.text += ch
-    else runs.push({ text: ch, alpha })
+    runs.push({ text: ch, alpha })
     x += wide
   }
   return runs.some(r => r.alpha) ? runs : []

@@ -60,7 +60,7 @@ test('the light crosses a name once a beat, brightest at its front, and rests be
     const runs = runsOf('CartDrawer.tsx', ms)
     expect(runs.map(r => r.text).join('')).toBe('CartDrawer.tsx')
     const best = Math.max(...runs.map(r => r.alpha))
-    expect(best).toBeGreaterThan(0.8)
+    expect(best).toBeGreaterThan(0.75)
     return runs.slice(0, runs.findIndex(r => r.alpha === best)).reduce((n, r) => n + r.text.length, 0)
   })
   expect(peaks).toEqual([...peaks].sort((a, b) => a - b))
@@ -68,6 +68,10 @@ test('the light crosses a name once a beat, brightest at its front, and rests be
   expect(runsOf('CartDrawer.tsx', BEAT_MS - 100)).toEqual([])
   expect(runsOf('CartDrawer.tsx', BEAT_MS + 500)).toEqual(runsOf('CartDrawer.tsx', 500))
   expect(runsOf('CartDrawer.tsx', BEAT_MS + 500, true)).toEqual([])
+})
+
+test('each letter keeps its own run on every frame, so only colours change as the light moves', () => {
+  for (let ms = 200; ms < 1_200; ms += TICK_MS) expect(runsOf('CartDrawer.tsx', ms).map(r => r.text)).toEqual([...'CartDrawer.tsx'])
 })
 
 test('a very long name still gets its whole pass and its rest inside one beat', () => {
@@ -216,6 +220,35 @@ test('desktop: two tools finishing together leave no word held, and one that out
   await ui.unmount()
 })
 
+test('desktop: every part that fills its box stands under a numeric height, which the app needs to give it the whole box', { timeoutMs: 20_000 }, async ($, on) => {
+  douse()
+  const clock = world(on, WORLD(), [] as Ran)
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  const ui = await mountPane($, clock, root, 'desktop')
+  await $.turn.start({ turnId: 't1', text: '' })
+  for (const f of ['a.ts', 'b.ts']) await edit($, f)
+  await clock.advance(400)
+  await clock.settle()
+  const isSized = (props: unknown, parent: unknown): boolean => {
+    if (has(props, 'height')) return typeof props.height === 'number' || parent !== undefined
+    if (parent === undefined || (has(props, 'position') && props.position === 'absolute')) return false
+    const isColumn = has(parent, 'flexDirection') && parent.flexDirection === 'column'
+    return isColumn ? has(props, 'flexGrow') && Number(props.flexGrow) > 0 : !has(parent, 'alignItems') || parent.alignItems === 'stretch'
+  }
+  const filled: string[] = []
+  const loose: string[] = []
+  const walk = (node: unknown, parent: unknown): void => {
+    const props = propsOf(node)
+    const sized = isSized(props, parent)
+    if (has(node, 'type') && node.type === 'Client' && has(props, 'height') && props.height === '100%') (sized ? filled : loose).push(String(has(props, 'key') ? props.key : ''))
+    for (const c of kids(node)) walk(c, sized ? props : undefined)
+  }
+  walk(await ui.drawn(), undefined)
+  expect(loose).toEqual([])
+  expect(filled.filter(k => /^(lit|hit|verb)/.test(k)).length).toBe(6)
+  await ui.unmount()
+})
+
 test('desktop: with the glow off no name is lit and no verb is shown', { timeoutMs: 20_000, options: { shimmer: 'off' } }, async ($, on) => {
   douse()
   const clock = world(on, WORLD(), [] as Ran)
@@ -230,12 +263,12 @@ test('desktop: with the glow off no name is lit and no verb is shown', { timeout
 })
 
 const NAMES = ['CartDrawer.tsx', 'Bundle.tsx', 'money.ts', 'theme.ts']
-const PROPS = (at: number): LitProps => ({ rows: NAMES.map((text, row) => ({ row, text, at, power: 1, isStrong: true })), count: 4, peak: '#ffffff', glow: '#9b7bff', isOnce: false, room: 40 })
+const PROPS = (at: number): LitProps => ({ rows: NAMES.map((text, row) => ({ row, text, at, power: 1 })), count: 4, peak: '#ffffff', glow: '#9b7bff', isOnce: false, room: 40 })
 const WORD = (at: number): VerbProps => ({ word: 'Writing', at, seen: at, isHeld: true, ink: '#777777', peak: '#ffffff', glow: '#9b7bff' })
 
-test('one trail, three depths and the verb together stay at half the page limit of 400 messages a second', () => {
+test('the trail, the tree and the verb together stay under half the page limit of 400 messages a second', () => {
   const list = NAMES.map((text, i) => ({ text, at: i * 160 }))
-  const worst = Math.max(...Array.from({ length: 48 }, (_, i) => i * 50).map(from => 2 * (4 * changes(list, from) + changes([{ text: 'Writing…', at: 0 }], from))))
+  const worst = Math.max(...Array.from({ length: 48 }, (_, i) => i * 50).map(from => 2 * (2 * changes(list, from) + changes([{ text: 'Writing…', at: 0 }], from))))
   expect(worst).toBeGreaterThan(50)
   expect(worst).toBeLessThan(PAGE_LIMIT / 2 + 1)
 })

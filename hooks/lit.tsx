@@ -1,7 +1,7 @@
 import type { ClientModule } from 'claude-code'
 import { frameOf, inkAt, runsOf, TICK_MS } from './light'
 
-export type LitRow = { row: number; text: string; at: number; power: number; isStrong: boolean }
+export type LitRow = { row: number; text: string; at: number; power: number }
 export type LitProps = { rows: LitRow[]; count: number; peak: string; glow: string; isOnce: boolean; room: number }
 type Ref = { props: LitProps; frame: string; stop?: () => void }
 
@@ -32,14 +32,14 @@ const Lit: ClientModule<LitProps, number> = (props, surface) => {
     <Box position="relative" width="100%" height="100%">
       {drawn.some(runs => runs.length) ? LAYERS.map(([key, blur, strength]) => (
         <Box key={key} position="absolute" top={0} left={0} right={0} bottom={0} {...(blur ? { blur } : {})}>
-          <Box position="absolute" top={0.3} left={0} right={0} bottom={0.3} flexDirection="column">
+          <Box position="absolute" top={0} left={0} right={0} bottom={0} flexDirection="column">
             {props.rows.map((r, i) => {
               const gap = r.row - (props.rows[i - 1]?.row ?? -1) - 1
               return [
                 gap ? <Box flexGrow={gap} /> : null,
                 <Box position="relative" flexGrow={1}>
                   <Box position="absolute" top={0} left={0} right={0} bottom={0} paddingLeft={1} flexDirection="row" alignItems="center">
-                    <Text color={inkAt(props.peak, 0)} weight={r.isStrong ? 'semibold' : 'regular'} wrap="truncate-end">
+                    <Text color={inkAt(props.peak, 0)} wrap="truncate-end">
                       {drawn[i]?.map((run, k) => <Text key={`run-${k}`} color={inkAt(key === 'far' ? props.glow : props.peak, run.alpha * strength * r.power)}>{run.text}</Text>)}
                     </Text>
                   </Box>
