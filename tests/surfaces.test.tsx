@@ -5112,6 +5112,8 @@ test('Claude is told about a selection once, and again only when it changes, is 
   await clock.advance(1000)
   expect(await sentTo($)).toContain(`refers to it: ${root}/a.txt`)
   expect(await sentTo($)).not.toContain('file tree')
+  await $.session.compact({ trigger: 'precompute', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
+  expect(await sentTo($)).not.toContain('file tree')
   await $.session.compact({ trigger: 'manual', messages: [{ role: 'user', text: 'hi', toolUses: [] }] })
   expect(await sentTo($)).toContain(`refers to it: ${root}/a.txt`)
   await click(`${root}/b.txt`)

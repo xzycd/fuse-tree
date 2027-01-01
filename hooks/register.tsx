@@ -254,7 +254,7 @@ export const register: Register = (on, options: FuseOptions) => {
 
   on('session.compact', async (_$, e, next) => {
     const result = await next(e)
-    if (!e.agentId) unsure()
+    if (!e.agentId && e.trigger !== 'precompute' && result.skip === undefined) unsure()
     return result
   })
 
