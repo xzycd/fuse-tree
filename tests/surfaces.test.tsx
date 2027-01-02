@@ -1,6 +1,7 @@
 import { type Engine, expect, test } from 'claude-code/testing'
 import type { ClientElements, ClientKeyEvent, ClientModule, ClientSurface, CommandRunInput, JsonValue, On, UiScrollInput } from 'claude-code'
 import Rows, { type RowsProps, type Seg } from '../hooks/rows'
+import Face, { type FaceProps } from '../hooks/face'
 import Zone, { type ZoneProps } from '../hooks/zone'
 import Hit, { type HitProps } from '../hooks/hit'
 import HeaderButton, { type ButtonProps } from '../hooks/button'
@@ -5446,6 +5447,7 @@ function pageFrame() {
 }
 
 const isHitProps = (v: unknown): v is HitProps => ((has(v, 'id') && typeof v.id === 'string') || (has(v, 'base') && typeof v.base === 'string' && has(v, 'ids') && Array.isArray(v.ids) && v.ids.every(x => typeof x === 'string'))) && (!has(v, 'keys') || v.keys === false)
+const isFaceProps = (v: unknown): v is FaceProps => has(v, 'mood') && has(v, 'eyes') && has(v, 'reach')
 const isButtonProps = (v: unknown): v is ButtonProps => has(v, 'id') && typeof v.id === 'string' && has(v, 'label') && typeof v.label === 'string' && has(v, 'dim') && typeof v.dim === 'boolean'
 
 function clientsOf(tree: unknown): { module: string; props: unknown }[] {
@@ -5460,6 +5462,7 @@ function mountDrawn(frame: ReturnType<typeof pageFrame>, module: string, props: 
   if (module === 'hooks/button.tsx' && isButtonProps(props)) return frame.mount(HeaderButton, props)
   if (module === 'hooks/rows.tsx' && isRowsProps(props)) return frame.mount(Rows, props)
   if (module === 'hooks/zone.tsx' && isZoneProps(props)) return frame.mount(Zone, props)
+  if (module === 'hooks/face.tsx' && isFaceProps(props)) return frame.mount(Face, props)
   throw new Error(`no page budget model for ${module}`)
 }
 

@@ -153,6 +153,7 @@ export const tree: Tree = {
 
 type Vcs = {
   gitStamp: string | null
+  isBehind: boolean
   dirty: { root: string; files: Record<string, Change>; renamed: string[]; modules: string[] }
   queuedReads: string[]
   activityId: number
@@ -161,6 +162,7 @@ type Vcs = {
 
 export const vcs: Vcs = {
   gitStamp: null,
+  isBehind: false,
   dirty: { root: '', files: {}, renamed: [], modules: [] },
   queuedReads: [],
   activityId: 0,
@@ -196,6 +198,7 @@ export const marking: Marking = {
 }
 
 type Ui = {
+  isOpen: boolean
   lastPress: { key: string; at: number }
   hovered: string
   view: { from: number; max: number }
@@ -213,6 +216,7 @@ type Ui = {
 }
 
 export const ui: Ui = {
+  isOpen: false,
   lastPress: { key: '', at: 0 },
   hovered: '',
   view: { from: 0, max: 0 },

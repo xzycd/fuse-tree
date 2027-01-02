@@ -1,9 +1,10 @@
 import type { EngineInterface, Timer } from 'claude-code'
 import { BRANCH_ROW } from './consts'
-import { ui } from './state'
+import { settings, ui } from './state'
 import { inside } from './tree'
 import { redraw } from './redraw'
 import { EBB_MS, type Flow, type Kind, type Roll } from './glow'
+import { GLAD_MS } from './pet'
 
 type Touch = { at: number; kind: Kind }
 type Focus = { id: string; at: number; since: number; mode: Flow; isFull: boolean; ebbAt: number }
@@ -25,13 +26,13 @@ const MILESTONES = [10, 25, 50, 100]
 export const heat = {
   touches: new Map<string, Touch>(),
   combo: 0,
-  best: 0,
   comboAt: 0,
   commitAt: 0,
   timer: null as Timer | null,
   isBusy: false,
   busyAt: 0,
   milestoneAt: 0,
+  gladAt: 0,
   rolls: new Map<string, Roll>(),
   trail: [] as { id: string; at: number }[],
   slots: { root: '', count: 0 },
@@ -108,6 +109,7 @@ export function ignite(tones: Record<string, string>, now: number, edits = 1): v
   let wrote = false
   if (tones[BRANCH_ROW] === 'green') {
     heat.commitAt = now
+    heat.gladAt = now
     for (const [id, t] of heat.touches) if (t.kind === 'write') heat.touches.set(id, { at: now, kind: 'commit' })
   }
   for (const [id, tone] of Object.entries(tones)) {
@@ -120,8 +122,7 @@ export function ignite(tones: Record<string, string>, now: number, edits = 1): v
   if (!wrote) return
   const before = comboNow(now)
   heat.combo = before + edits
-  if (MILESTONES.some(m => before < m && heat.combo >= m)) heat.milestoneAt = now
-  heat.best = Math.max(heat.best, heat.combo)
+  if (MILESTONES.some(m => before < m && heat.combo >= m)) heat.milestoneAt = heat.gladAt = now
   heat.comboAt = now
 }
 
@@ -139,6 +140,7 @@ function nextStep(now: number): number {
     else next = Math.min(next, t.at + step)
   }
   if (heat.focus && heat.focus.since + DWELL_MS > now && latestId() !== heat.focus.id) next = Math.min(next, heat.focus.since + DWELL_MS)
+  if (heat.gladAt + GLAD_MS > now) next = Math.min(next, heat.gladAt + GLAD_MS)
   return comboNow(now) ? Math.min(next, heat.comboAt + COMBO_MS) : next
 }
 
@@ -156,6 +158,13 @@ export async function coolDown($: EngineInterface): Promise<void> {
   })
 }
 
+export async function cheer($: EngineInterface): Promise<void> {
+  if (!settings.shimmerOn) return
+  heat.gladAt = await $.clock.now()
+  redraw($)
+  void coolDown($)
+}
+
 export function rolled(id: string, value: number, now: number): Roll {
   const last = heat.rolls.get(id)
   if (last?.to === value) return last
@@ -167,10 +176,10 @@ export function rolled(id: string, value: number, now: number): Roll {
 export function douse(): void {
   heat.touches.clear()
   heat.combo = 0
-  heat.best = 0
   heat.comboAt = 0
   heat.commitAt = 0
   heat.milestoneAt = 0
+  heat.gladAt = 0
   heat.rolls.clear()
   heat.trail = []
   heat.slots = { root: '', count: 0 }

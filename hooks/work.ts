@@ -153,8 +153,7 @@ export async function considerWork($: EngineInterface): Promise<void> {
           void $.ui.toast(inside(t.root, repo) ? `Claude moved to ${shortPath(repo)}` : `Claude moved to ${shortPath(repo)}; the tree stays on its Pinned root`)
           return
         }
-        void $.ui.toast(`fuse-tree moved to the cwd`)
-        $.clock.after(400, () => void (tree.mode === 'cwd' ? followCwd($) : reroot($, repo, 'cwd')))
+        void (tree.mode === 'cwd' ? followCwd($) : reroot($, repo, 'cwd'))
       } catch (error) {
         void $.ui.toast(`could not move Claude to ${shortPath(repo)}: ${error instanceof Error ? error.message : String(error)}`)
       }

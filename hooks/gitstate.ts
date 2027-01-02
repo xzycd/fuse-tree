@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 import { get, patch, setActivities } from './store'
 import { parseGit, parseNumstat, join, rollCounts, rollUp, dirname, mapper, relative, inside, isAbsolute, posix } from './tree'
 import { isIgnored, loadDirs, openDirs, type Since } from './listing'
-import { vcs, machine, tree, settings } from './state'
+import { flashing, vcs, machine, tree, settings, ui } from './state'
 import { resolve, type GitAction, chainOf } from './git'
 import { has, cwdOf } from './util'
 import { scheduleScan } from './activity'
@@ -13,6 +13,7 @@ let gitDirOf = { root: '', dir: '' }
 let gitRun: Promise<void> | null = null
 let gitNext: Promise<void> | null = null
 let lastSync = 0
+let lastRead = ''
 
 export async function git($: EngineInterface, cwd: string, args: string[], timeoutMs = 20_000, stdin?: string) {
   return $.process.run(['git', '--no-optional-locks', '-C', cwd, ...args], { timeoutMs, env: { GIT_OPTIONAL_LOCKS: '0' }, ...(stdin === undefined ? {} : { stdin }) })
@@ -60,7 +61,7 @@ async function readGit($: EngineInterface): Promise<void> {
   const root = t.root
   try {
     const [status, head] = await Promise.all([
-      git($, root, ['status', '--porcelain=v1', '-b', '-z', '--ignored=traditional', '--untracked-files=normal', '--', '.']),
+      git($, root, ['status', '--porcelain=v1', '-b', '-z', '--ignored=matching', '--untracked-files=normal', '--', '.']),
       git($, root, ['diff', 'HEAD', '--raw', '--numstat', '-z', '--', '.']),
     ])
     if (status.exitCode !== 0) return
@@ -68,14 +69,19 @@ async function readGit($: EngineInterface): Promise<void> {
     const diff: Record<string, [number, number]> = {}
     const modules = head.exitCode === 0 ? parseNumstat(head.stdout, root, t.prefix, diff) : []
     const files = { ...parsed.files }
+    let listed = ''
     if (parsed.untrackedDirs.length) {
       const others = await git($, root, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...parsed.untrackedDirs.map(d => relative(root, d) || '.')])
-      if (others.exitCode === 0) for (const rel of others.stdout.split('\0').filter(Boolean)) files[join(root, rel)] = 'new'
+      if (others.exitCode === 0) listed = others.stdout
+      for (const rel of listed.split('\0').filter(Boolean)) files[join(root, rel)] = 'new'
     }
     for (const path of Object.keys(diff)) if (files[path] === 'new' || isIgnored(root, path)) delete diff[path]
     for (const path of Object.keys(files)) if (isIgnored(root, path)) delete files[path]
     const gitShown = Object.fromEntries(Object.entries(parsed.git).filter(([path]) => !isIgnored(root, path)))
     vcs.dirty = { root, files, renamed: parsed.renamed, modules }
+    const key = [flashing.generation, root, status.stdout, head.stdout, listed].join('\n')
+    if (key === lastRead) return
+    lastRead = key
     await patch($, cur =>
       cur.root === root
         ? {
@@ -106,6 +112,20 @@ export function refreshGit($: EngineInterface): Promise<void> {
   }
   gitNext ??= gitRun.then(rerun, rerun)
   return gitNext
+}
+
+// With the pane closed nobody sees the answer, so git waits until it is drawn again.
+export function refreshSeen($: EngineInterface): Promise<void> {
+  if (ui.isOpen) return refreshGit($)
+  vcs.isBehind = true
+  return Promise.resolve()
+}
+
+export function catchUp($: EngineInterface): void {
+  ui.isOpen = true
+  if (!vcs.isBehind) return
+  vcs.isBehind = false
+  void sync($, true)
 }
 
 export type Pending = { actions: GitAction[]; ids: number[]; command: string; head: string }
@@ -283,5 +303,5 @@ export async function sync($: EngineInterface, force = false): Promise<void> {
   const t = await get($)
   if (!t.root) return
   await loadDirs($, [t.root, ...openDirs(t)])
-  if (t.top) await refreshGit($)
+  if (t.top) await refreshSeen($)
 }

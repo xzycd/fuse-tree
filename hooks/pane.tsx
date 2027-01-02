@@ -17,6 +17,7 @@ import { branchRow, gitHint } from './branch'
 import { searchBar } from './searchbar'
 import { reactorBar, trailBar } from './reactor'
 import { watchFrame } from './redraw'
+import { catchUp } from './gitstate'
 import type { RowsProps } from './rows'
 import { grepId, type GrepHit } from './grep'
 
@@ -32,6 +33,7 @@ export async function renderPane($: EngineInterface, e: PaneEvent): Promise<Rend
     const { Box: Empty } = $.ui.resolve(e)
     return <Empty />
   }
+  catchUp($)
   const field = zjump.on ? zjump : gotoMode
   if (field.on) {
     if (e.props.isFocused) {

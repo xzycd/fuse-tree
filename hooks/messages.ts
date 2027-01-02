@@ -15,7 +15,7 @@ import { grepId, openHit } from './grep'
 import { ghostsOf } from './order'
 import { claimMarks, reveal } from './activity'
 import { redraw } from './redraw'
-import { dropTrail } from './heat'
+import { cheer, dropTrail } from './heat'
 
 function headerMessage(data: unknown): { over: unknown; press: unknown } {
   return { over: has(data, 'over') ? data.over : undefined, press: has(data, 'press') ? data.press : undefined }
@@ -42,6 +42,10 @@ export const onMessage: Hook<'ui.message'> = async ($, e, next) => {
       ui.hovered = data.over === true ? id : ''
       redraw($)
     }
+    return {}
+  }
+  if (e.requestId === PANE && e.element === 'face') {
+    if (has(e.data, 'pat')) await cheer($)
     return {}
   }
   if (e.requestId === PANE && e.element === 'peek' && e.data && typeof e.data === 'object') {

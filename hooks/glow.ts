@@ -76,16 +76,16 @@ const fade = (g: Glow, tone: string, level: number): string => mix(tone, g.mute,
 
 const NS = 'http://www.w3.org/2000/svg'
 const MONO = `ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace`
-const BURST_LIVE_MS = 1_100
+export const BURST_LIVE_MS = 1_100
 const WINDOW_ROWS = 16
 
-const n1 = (v: number) => +v.toFixed(1)
-const n2 = (v: number) => +v.toFixed(2)
-const isLive = (at: number, now: number) => at > 0 && now - at < BURST_LIVE_MS
+export const n1 = (v: number) => +v.toFixed(1)
+export const n2 = (v: number) => +v.toFixed(2)
+export const isLive = (at: number, now: number) => at > 0 && now - at < BURST_LIVE_MS
 const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 const CALM = '@media (prefers-reduced-motion:reduce){*{animation:none!important}.once{opacity:0}}'
 
-const svg = (w: number, h: number, defs: string, css: string, body: string) =>
+export const svg = (w: number, h: number, defs: string, css: string, body: string) =>
   `<svg xmlns="${NS}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMinYMin slice">${defs || css ? `<defs>${defs}${css ? `<style>${css}${CALM}</style>` : ''}</defs>` : ''}${body}</svg>`
 
 const BAND_END = 280
@@ -313,81 +313,3 @@ export function pourSvg(g: Glow, stops: readonly Stop[], at: number, mode: Flow,
 }
 
 export const blankSvg = (w: number, h: number) => `<svg xmlns="${NS}" width="${w}" height="${h}"/>`
-
-export const RING_PX = 72
-const FLOOR = RING_PX - 1
-
-export function washSvg(g: Glow, charge: number, commitAt: number, now: number): string {
-  const lit = n2(0.1 + charge * 0.24)
-  const sealed = isLive(commitAt, now)
-  return svg(1200, RING_PX, `<radialGradient id="w" gradientUnits="userSpaceOnUse" cx="36" cy="36" r="260" gradientTransform="translate(36 36) scale(1 .3) translate(-36 -36)"><stop offset="0" stop-color="${g.accent}" stop-opacity="${lit}"/><stop offset=".5" stop-color="${g.accent}" stop-opacity="${n2(lit * 0.3)}"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></radialGradient><linearGradient id="l" gradientUnits="userSpaceOnUse" x1="0" x2="${BAND_END}"><stop offset="0" stop-color="${g.accent}" stop-opacity="${n2(0.25 + charge * 0.6)}"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></linearGradient>${sealed ? `<linearGradient id="s"><stop offset="0" stop-color="${g.commit}" stop-opacity="0"/><stop offset=".85" stop-color="${g.commit}"/><stop offset="1" stop-color="#ffffff"/></linearGradient>` : ''}`, sealed ? '.seal{animation:seal 700ms cubic-bezier(.4,0,.3,1) both}@keyframes seal{0%{transform:translateX(-160px);opacity:1}80%{opacity:1}100%{transform:translateX(720px);opacity:0}}' : '', `<rect width="1200" height="${RING_PX}" fill="url(#w)"/><rect y="${FLOOR}" width="1200" height="1" fill="${g.edge}"/><rect y="${FLOOR}" width="${BAND_END}" height="1" fill="url(#l)"/>${sealed ? `<rect class="once seal" y="${FLOOR - 0.5}" width="160" height="1.5" fill="url(#s)"/>` : ''}`)
-}
-
-const TICKS = 40
-const RING_R = 25
-const CORE = 36
-const RING_X = CORE - 8 - RING_R - 2.5
-
-export const litTicks = (charge: number): number => (charge > 0 ? Math.max(1, Math.round(charge * TICKS)) : 0)
-
-export function reactorSvg(g: Glow, o: { charge: number; ring: Roll; wroteAt: number; commitAt: number; lapAt: number; now: number }): string {
-  const lit = litTicks(o.charge)
-  const spin = `transform="rotate(-90 ${CORE} ${CORE})"`
-  const arc = (r: number, dash: string, color: string, w: number, more = '') => `<circle cx="${CORE}" cy="${CORE}" r="${r}" pathLength="${TICKS}" stroke="${color}" stroke-width="${w}" stroke-dasharray="${dash}" ${spin} ${more}/>`
-  const run = (count: number) => `${Array.from({ length: count }, () => '.5 .5').join(' ')} 0 ${TICKS}`
-  const wave = (at: number, wait: number, far: number, color: string, cls: string) => (isLive(at, o.now) ? { css: `.${cls}{transform-origin:${CORE}px ${CORE}px;animation:${cls} 700ms ${wait}ms cubic-bezier(.12,.7,.3,1) both}@keyframes ${cls}{0%{opacity:.9;transform:scale(.95)}100%{opacity:0;transform:scale(${far})}}`, body: `<circle class="once ${cls}" cx="${CORE}" cy="${CORE}" r="${RING_R}" stroke="${color}" stroke-width="1.4"/>` } : { css: '', body: '' })
-  const isLap = isLive(o.lapAt, o.now)
-  const waves = [wave(isLap ? 0 : o.wroteAt, 0, 1.4, g.head, 'w1'), wave(o.commitAt, 0, 1.4, g.commit, 'w2'), wave(o.commitAt, 110, 1.2, g.commit, 'w3')]
-  const rise = !isLap && isLive(o.ring.at, o.now) && o.ring.to === lit && lit > o.ring.from ? lit - o.ring.from : 0
-  const pops = Math.min(rise, 14)
-  const travel = 140 + 34 * pops
-  const landing = pops ? {
-    css: `.go{animation:go ${travel + 140}ms cubic-bezier(.2,.7,.3,1) both}@keyframes go{0%{stroke-dashoffset:${pops - lit};opacity:1}70%{opacity:1}100%{stroke-dashoffset:${-lit};opacity:0}}@keyframes pop{0%{opacity:0;stroke:#fff;stroke-width:9}15%{opacity:1;stroke:#fff}100%{opacity:1}}.end{animation:end 160ms ${travel}ms both}@keyframes end{from{opacity:0}}.old{animation:old 120ms both}@keyframes old{to{opacity:0}}${Array.from({ length: pops }, (_, i) => `.p${i}{animation:pop 380ms ${60 + i * 34}ms ease-out both}`).join('')}`,
-    body: `${Array.from({ length: pops }, (_, i) => arc(RING_R, `0 ${lit - pops + i} .5 ${TICKS}`, g.accent, 4.5, `class="p${i}"`)).join('')}${lit > pops ? arc(RING_R, `0 ${lit - pops - 1} .5 ${TICKS}`, '#ffffff', 5.5, 'class="once old"') : ''}${arc(RING_R, `1.2 ${TICKS}`, g.head, 6, 'class="once go"')}`,
-  } : isLap ? {
-    css: `.lap{animation:lap 900ms cubic-bezier(.3,.1,.3,1) both}@keyframes lap{0%{stroke-dashoffset:0;opacity:0}12%,82%{opacity:1}100%{stroke-dashoffset:-${TICKS};opacity:0}}`,
-    body: `${arc(RING_R, `7 ${TICKS - 7}`, g.head, 9, 'class="once lap" stroke-opacity=".35"')}${arc(RING_R, `5 ${TICKS - 5}`, '#ffffff', 4.5, 'class="once lap"')}`,
-  } : { css: '', body: '' }
-  const defs = `<radialGradient id="core"><stop offset="0" stop-color="${g.accent}" stop-opacity="${n2(0.08 + o.charge * 0.34)}"/><stop offset="1" stop-color="${g.accent}" stop-opacity="0"/></radialGradient>`
-  return svg(RING_PX, RING_PX, defs, waves.map(w => w.css).join('') + landing.css, `<g transform="translate(${-RING_X} 0)"><g id="n${Math.max(o.wroteAt, o.commitAt, o.lapAt)}" fill="none"><circle cx="${CORE}" cy="${CORE}" r="20" fill="url(#core)"/><circle cx="${CORE}" cy="${CORE}" r="20.5" stroke="${g.edge}"/>${arc(RING_R, '.5 .5', g.off, 4.5)}${lit ? `${arc(RING_R, `${lit} ${TICKS}`, g.accent, 8, 'opacity=".16"')}${lit > pops ? arc(RING_R, run(lit - pops), g.accent, 4.5) : ''}` : ''}${landing.body}${lit ? arc(RING_R, `0 ${lit - 1} .5 ${TICKS}`, '#ffffff', 5.5, pops ? 'class="end"' : '') : ''}${waves.map(w => w.body).join('')}</g></g>`)
-}
-
-export function countSvg(g: Glow, count: number): string {
-  const text = String(count)
-  const size = text.length > 3 ? 12 : text.length > 2 ? 15 : 18
-  return svg(RING_PX, RING_PX, '', '', `<text x="${CORE - RING_X}" y="${n1(CORE + size * 0.355)}" text-anchor="middle" font-family="${MONO}" font-size="${size}" font-weight="700" fill="${count ? g.text : g.mute}">${text}</text>`)
-}
-
-const DIGIT_W = 13.4
-const SMALL_W = 7.9
-const ROLL_MS = 520
-const TALLY_PX = 28
-const PITCH_PX = 40
-
-export function tallySvg(g: Glow, roll: Roll, removed: number, isHot: boolean, now: number): { source: string; width: number } {
-  const to = String(roll.to)
-  const from = String(roll.from).padStart(to.length, '0').slice(-to.length)
-  const isRolling = isLive(roll.at, now)
-  const minus = removed ? `−${removed}` : ''
-  const end = (to.length + 1) * DIGIT_W
-  const width = Math.ceil(end + (minus ? 8 + minus.length * SMALL_W : 0) + 2)
-  let css = ''
-  const digit = (ch: string, i: number) => {
-    const x = n1((i + 1.5) * DIGIT_W)
-    const was = Number(from[i] ?? 0)
-    if (!isRolling || was === Number(ch)) return `<text x="${x}" y="21">${ch}</text>`
-    css += `.d${i}{animation:d${i} ${ROLL_MS}ms ${(to.length - 1 - i) * 45}ms cubic-bezier(.2,1.25,.35,1) both}@keyframes d${i}{from{transform:translateY(${-was * PITCH_PX}px)}to{transform:translateY(${-Number(ch) * PITCH_PX}px)}}`
-    return `<g class="d${i}" style="transform:translateY(${-Number(ch) * PITCH_PX}px)">${Array.from({ length: 10 }, (_, k) => `<text x="${x}" y="${21 + k * PITCH_PX}">${k}</text>`).join('')}</g>`
-  }
-  const body = `<text x="${n1(DIGIT_W / 2)}" y="21" fill="${g.add}">+</text>${[...to].map(digit).join('')}`
-  return { width, source: svg(width, TALLY_PX, `<clipPath id="c"><rect width="${width}" height="${TALLY_PX}"/></clipPath>`, css, `<g clip-path="url(#c)" font-family="${MONO}" font-size="22" font-weight="700" text-anchor="middle" fill="${isHot ? '#ffffff' : g.text}">${body}</g>${minus ? `<text x="${n1(end + 8)}" y="21" font-family="${MONO}" font-size="13" font-weight="500" fill="${g.del}">${minus}</text>` : ''}`) }
-}
-
-export function comboSvg(g: Glow, combo: number, at: number, lapAt: number, now: number): { source: string; width: number } {
-  const label = `×${combo}`
-  const w = 20 + label.length * 8
-  const mid = 4 + w / 2
-  const isLap = isLive(lapAt, now)
-  const css = (isLap ? `.glint{animation:glint 460ms 260ms cubic-bezier(.4,0,.3,1) both}@keyframes glint{from{transform:translateX(-14px)}to{transform:translateX(${w + 22}px)}}` : '') + (isLive(at, now) ? `.pop{transform-origin:${mid}px 14px;animation:pop 260ms cubic-bezier(.34,1.56,.64,1) both}@keyframes pop{0%{transform:scale(.86)}55%{transform:scale(1.06)}100%{transform:none}}` : '')
-  return { width: w + 8, source: svg(w + 8, 28, `<linearGradient id="p" x2="0" y2="1"><stop offset="0" stop-color="${g.head}"/><stop offset="1" stop-color="${g.accent}"/></linearGradient>${isLap ? `<clipPath id="k"><rect x="4" y="4" width="${w}" height="20" rx="10"/></clipPath>` : ''}`, css, `<g id="n${at}" class="pop"><rect x="4" y="4" width="${w}" height="20" rx="10" fill="url(#p)"/>${isLap ? `<g clip-path="url(#k)"><path class="once glint" d="M4 26l6-24h9l-6 24z" fill="#ffffff" opacity=".75"/></g>` : ''}<rect x="4.5" y="4.5" width="${w - 1}" height="19" rx="9.5" fill="none" stroke="#ffffff" stroke-opacity=".35"/><text x="${mid}" y="18.6" text-anchor="middle" font-family="${MONO}" font-size="13" font-weight="700" fill="${g.ink}">${label}</text></g>`) }
-}

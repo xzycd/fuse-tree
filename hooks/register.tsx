@@ -16,7 +16,7 @@ import { removeTemp, osName, exists, shortPath, cwdOf, has, strings } from './ut
 import { get, patch, setActivities, activities } from './store'
 import type { FuseOptions } from '../types/options'
 import { readConfig, isButtonKey, syncAgeTick } from './buttons'
-import { watchTree, sinceNow } from './listing'
+import { type Since, watchTree, sinceNow } from './listing'
 import { type Job, gitChanged, headOf, type Pending, startGit, finishGit, failAll, bashOutputOf, outcomes, proven, sync, settleBackground } from './gitstate'
 import { scheduleScan, touched, reveal } from './activity'
 import { bootRoot, openTree, followCwd, readRoot, settleRoot, applyStart } from './root'
@@ -35,6 +35,8 @@ const PANE = 'fuse-tree'
 const TREE = { plugin: 'fuse-tree', key: 'tree' } as const
 const GIT_POLL_MS = 2_000
 const IDLE_POLLS = 5
+
+const NEVER: Since = { ms: 0, mark: '', os: 'linux' }
 
 let gitPoll: Timer | null = null
 let polls = 0
@@ -140,12 +142,10 @@ export const register: Register = (on, options: FuseOptions) => {
     const shell = tool === 'Bash' || tool === 'PowerShell'
     if (e.tool !== 'Edit' && e.tool !== 'Write' && e.tool !== 'NotebookEdit' && !shell) return next(e)
     const command = shell && has(e, 'command') && typeof e.command === 'string' ? e.command : ''
-    const cwd = shell ? await cwdOf($) : ''
     const actions = gitActions(command)
     const quiet = !actions.length && readOnly(command)
-    const since = await sinceNow($, shell && !quiet)
     const before = actions.some(a => a.verb === 'commit') ? await get($) : null
-    const head = before?.top ? await headOf($, before.root) : ''
+    const [cwd, since, head] = shell ? await Promise.all([cwdOf($), sinceNow($, !quiet), before?.top ? headOf($, before.root) : '']) : ['', NEVER, '']
     const pending: Pending | null = actions.length ? { actions, ids: await startGit($, actions), command, head } : null
     let result: Awaited<ReturnType<typeof next>>
     try {
@@ -229,10 +229,11 @@ export const register: Register = (on, options: FuseOptions) => {
       if (result.deny || result.isError) return result
       const names = strings(has(result.result, 'filenames') ? result.result.filenames : undefined)
       if (names.length === 0) return result
-      const cwd = await cwdOf($)
-      void noteFiles($, names.slice(0, 40).map(f => resolve(cwd, posix(f), machine.home)), false)
-      if (!settings.showReads) return result
-      void touched($, names.map(f => resolve(cwd, posix(f), machine.home)), 'purple', true)
+      void cwdOf($).then(cwd => {
+        const found = names.map(f => resolve(cwd, posix(f), machine.home))
+        void noteFiles($, found.slice(0, 40), false)
+        if (settings.showReads) void touched($, found, 'purple', true)
+      })
       return result
     })
 
@@ -299,6 +300,7 @@ export const register: Register = (on, options: FuseOptions) => {
     if (e.id === PANE && zjump.on) jumpClose($)
     if (e.id === PANE && gotoMode.on) gotoClose($)
     if (e.id === PANE) {
+      ui.isOpen = false
       ui.shortcutsShown = settings.shortcutsSetting === 'always'
       ui.shortcutsTop = 0
     }

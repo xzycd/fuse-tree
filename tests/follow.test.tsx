@@ -85,7 +85,7 @@ test('live follow: one write elsewhere moves the tree once the first folder has 
   await write(`${A}/a.ts`)
   await write(`${B}/b.ts`)
   expect(await root()).toBe(A)
-  await clock.advance(12_000)
+  await clock.advance(9_500)
   await clock.settle()
   expect(await root()).toBe(B)
   expect(await texts(ui)).toContain('"t":"b.ts","sh":"orange"')

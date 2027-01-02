@@ -1,4 +1,4 @@
-import { type Job, detectRepo, refreshGit, gitPaths } from './gitstate'
+import { type Job, detectRepo, refreshSeen, gitPaths } from './gitstate'
 import type { FileTree } from '../types'
 import { settings, ui, flashing, vcs, tree, previewing } from './state'
 import type { EngineInterface } from 'claude-code'
@@ -7,7 +7,7 @@ import { BRANCH_ROW } from './consts'
 import { ancestorsOf, join, inside, underAny, dirname, posix, isAbsolute } from './tree'
 import { removeTemp, exists } from './util'
 import { settleSizes, staleSizes, writtenNow } from './sizes'
-import { changedInRepo, changedSince, deletedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
+import { PRUNE, changedInRepo, changedSince, deletedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
 import { followCwd } from './root'
 import { followWrites } from './follow'
 import { anchorAt } from './select'
@@ -22,6 +22,7 @@ const FLASH_MS = 2700
 const NO_REPO_DEPTH = 4
 const FIND_LIMIT = 200
 const STALE_LIMIT = 2_000
+const UNSCANNED = 200
 const READ_REVEAL_LIMIT = 12
 const COLLAPSE_MS = 10_000
 const TOUCHED_LIMIT = 5_000
@@ -102,6 +103,9 @@ async function flash($: EngineInterface, tones: Record<string, string>, session:
   })
 }
 
+// The scan after a command skips these folders, so what it changed in them is unknown.
+const unscanned = (t: FileTree): string[] => [...t.ignored.slice(0, UNSCANNED), ...t.nodes.filter(n => n.kind === 'dir' && PRUNE.includes(n.name)).map(n => n.id)]
+
 async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
   const session = tree.session
   const reads = vcs.queuedReads
@@ -118,7 +122,7 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
   if (jobs.some(j => j.initRepo)) await detectRepo($)
   else if (!t.top && (await exists($, join(t.root, '.git')))) await detectRepo($)
   const probed = await get($)
-  if (probed.top && (writes || probed.top !== t.top)) await refreshGit($)
+  if (probed.top && (writes || probed.top !== t.top)) await refreshSeen($)
   if (writes) tree.searchIndex = null
   const fresh = await get($)
   const ignored = new Set(fresh.ignored)
@@ -129,7 +133,8 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
       : { hits: since.os === 'win32' ? [] : await changedSince($, t.root, since, NO_REPO_DEPTH), gone: [] }
     const changed = [...found.hits, ...found.gone]
     if (!fresh.top && since.os === 'win32') await staleSizes($)
-    else await settleSizes($, changed.slice(0, STALE_LIMIT))
+    else if (!fresh.top) await settleSizes($, changed.slice(0, STALE_LIMIT))
+    else await staleSizes($, [...changed.slice(0, STALE_LIMIT), ...unscanned(fresh)])
     const keep = (x: string) => inside(t.root, x) && !underAny(x, ignored, t.root) && !isIgnored(t.root, x)
     const within = found.hits.filter(keep)
     if (settings.showWrites) await noteTouched($, [...within, ...deletedSince(t.root, before).filter(keep)], session)
@@ -263,7 +268,7 @@ async function settleTouches($: EngineInterface, queued: Touches[]): Promise<voi
       await revealPaths($, dirs)
       await loadDirs($, dirs)
     }
-    await refreshGit($)
+    await refreshSeen($)
     if (isStill()) return
   }
   if (reads.length && !isStill()) await revealPaths($, reads)

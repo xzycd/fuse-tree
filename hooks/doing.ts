@@ -31,9 +31,12 @@ export async function during<T>($: EngineInterface, tool: string, isCommit: bool
   const word = isCommit ? 'Committing' : WORDS[tool]
   const mine = turn
   if (!working.doing || !word) return run()
-  const now = await $.clock.now()
-  if (mine !== turn || !working.doing) return run()
-  working.doing = { word, at: working.doing.word === word ? working.doing.at : now, seen: now, held: working.doing.held + 1 }
+  const isNew = working.doing.word !== word
+  working.doing = { ...working.doing, word, held: working.doing.held + 1 }
+  const stamp = (key: 'at' | 'seen') => $.clock.now().then(now => {
+    if (mine === turn && working.doing?.word === word) working.doing = { ...working.doing, [key]: now }
+  })
+  if (isNew) void stamp('at')
   let isShown = false
   const timer = $.clock.after(HOLD_MS, () => {
     isShown = mine === turn
@@ -43,10 +46,11 @@ export async function during<T>($: EngineInterface, tool: string, isCommit: bool
     return await run()
   } finally {
     timer.cancel()
-    const seen = await $.clock.now()
     if (mine === turn && working.doing) {
-      working.doing = { ...working.doing, held: Math.max(0, working.doing.held - 1), seen }
-      if (isShown && ui.nativeScroll) redraw($)
+      working.doing = { ...working.doing, held: Math.max(0, working.doing.held - 1) }
+      void stamp('seen').then(() => {
+        if (isShown && ui.nativeScroll) redraw($)
+      })
     }
   }
 }

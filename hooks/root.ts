@@ -80,10 +80,12 @@ export async function reset($: EngineInterface, root: string, focus = false, rea
     showHidden: prev.root ? prev.showHidden : settings.showHiddenDefault, touched: prev.touched, touchedOnly: prev.root ? prev.touchedOnly : settings.touchedOnlyDefault, column: prev.root ? prev.column : settings.columnDefault, split: prev.split, searchCase: Boolean(prev.searchCase), searchRegex: Boolean(prev.searchRegex), searchContent: Boolean(prev.searchContent),
   }))
   void watchTree($)
-  const statused = refreshGit($)
+  if (isAuto && !focus) ui.isOpen = (await $.ui.panes().catch(() => [])).some(p => p.id === PANE)
+  const isSeen = focus || (isAuto ? ui.isOpen : !settings.noDock)
+  if (isSeen || ui.isOpen) void refreshGit($)
+  else vcs.isBehind = true
   await ready
-  if (focus || (isAuto ? (await $.ui.panes().catch(() => [])).some(p => p.id === PANE) : !settings.noDock)) await openPane($, root, focus)
-  await statused
+  if (isSeen) await openPane($, root, focus)
 }
 
 export function pinnedRoot(home: string): string {
