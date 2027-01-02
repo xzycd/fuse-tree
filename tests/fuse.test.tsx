@@ -416,7 +416,7 @@ test('desktop: outside git the last files sit in the header, and the search fiel
   expect(tree).not.toContain('"key":"trail-bar"')
   expect(tree).not.toContain('no edits yet')
   const search = tree.slice(tree.indexOf('"key":"search-bar"'), tree.indexOf('"key":"search-icon-box"'))
-  expect(search.lastIndexOf('"position":"relative"')).toBeGreaterThan(search.lastIndexOf('"position":"absolute"'))
+  expect(search.lastIndexOf('"width":0,"height":0')).toBeGreaterThan(search.lastIndexOf('"backgroundColor"'))
   await ui.unmount()
 })
 

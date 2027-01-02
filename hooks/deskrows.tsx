@@ -15,7 +15,7 @@ import { gotoRows } from './goto'
 import { type GrepHit, grepId } from './grep'
 import { dirname } from './tree'
 import type { RenderElement } from 'claude-code'
-import { FILL } from './consts'
+import { FILL, LIFT } from './consts'
 
 const DESK_TREE_CHARS = 110_000
 const GREP_CHARS = 120_000
@@ -302,6 +302,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
       ) : null}
       {HALOS.map(([key, blur]) => halo(key, blur))}
       <Box key="names" position="relative" flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
+        <Box {...LIFT} />
         {runs.map(run => (
           <Box flexDirection="row">
             <Svg source={blankSvg(nodeWidth(run[0]?.p.r.depth ?? 0), run.length * ROW_PX)} alt="" width={nodeWidth(run[0]?.p.r.depth ?? 0)} height={run.length * ROW_PX} />
@@ -310,7 +311,7 @@ function treeRows(c: Drawn, Svg: NonNullable<Look['Svg']>, hits: (ids: string[])
         ))}
         {litNames(c, 'lit:tree', nodeWidth(lit[0]?.p.r.depth ?? 0), rows.length, lit.map(lightOf), !focused, e.props.bodyColumns * PX_PER_COL - tail.width)}
       </Box>
-      <Box key="tail" position="relative" flexShrink={0}><Svg key="tail-svg" source={tail.source} alt={says ? `lines changed: ${says}${changed.length > 12 ? ` and ${changed.length - 12} more` : ''}` : 'details'} width={tail.width} height={rows.length * ROW_PX} /></Box>
+      <Box key="tail" position="relative" flexShrink={0}><Box {...LIFT} /><Svg key="tail-svg" source={tail.source} alt={says ? `lines changed: ${says}${changed.length > 12 ? ` and ${changed.length - 12} more` : ''}` : 'details'} width={tail.width} height={rows.length * ROW_PX} /></Box>
       {hits(rows.map(r => r.p.n.id))}
     </Box>
   )

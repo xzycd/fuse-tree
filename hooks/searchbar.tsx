@@ -13,6 +13,7 @@ import { jumpKey } from './jump'
 import { jump, search } from './search'
 import { badPattern } from './tree'
 import { JUMP_COLOR } from './palette'
+import { LIFT } from './consts'
 
 const FIELD_PX = 28
 const CAP_PX = 9
@@ -34,6 +35,7 @@ export function searchBar($: EngineInterface, c: Look & Columns & Toolbar & Foot
         {FIELD.map(([side, d]) => <Box key={`field-${side}`} position="absolute" top={0} bottom={0} {...{ [side]: 0 }}><Svg source={`<svg xmlns="http://www.w3.org/2000/svg" width="${CAP_PX}" height="${FIELD_PX}"><path d="${d}" fill="${DESK.field}"/></svg>`} alt="" width={CAP_PX} height={FIELD_PX} /></Box>)}
         <Box position="absolute" top={0} bottom={0} left={1} right={1} backgroundColor={DESK.field} />
         <Box position="relative" flexDirection="row" alignItems="center" flexGrow={1} flexShrink={1}>
+          <Box {...LIFT} />
           <Box key="search-icon-box" flexShrink={0} flexDirection="row" alignItems="center"><Svg source={blankSvg(9, FIELD_PX)} alt="" width={9} height={FIELD_PX} /><Svg key="search-icon" source={iconSvg(gotoMode.on ? 'folder' : 'search', t.query || gotoMode.on || zjump.on ? accentInk : mutedInk, 14)} alt={gotoMode.on ? 'folder path' : 'search'} width={14} height={14} /></Box>
           {zjump.on ? (
             <Box key="jump-chip" flexShrink={0} flexDirection="row" marginLeft={1} paddingX={1} backgroundColor={settings.palette.jump ? `${settings.palette.jump}0f` : DESK.jumpOn}><Text color={settings.palette.jump ?? DESK.jump}>jump</Text></Box>
