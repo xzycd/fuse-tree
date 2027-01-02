@@ -1,4 +1,4 @@
-import { type Job, detectRepo, refreshSeen, gitPaths } from './gitstate'
+import { type Job, detectRepo, refreshGit, refreshSeen, gitPaths } from './gitstate'
 import type { FileTree } from '../types'
 import { settings, ui, flashing, vcs, tree, previewing } from './state'
 import type { EngineInterface } from 'claude-code'
@@ -122,7 +122,7 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
   if (jobs.some(j => j.initRepo)) await detectRepo($)
   else if (!t.top && (await exists($, join(t.root, '.git')))) await detectRepo($)
   const probed = await get($)
-  if (probed.top && (writes || probed.top !== t.top)) await refreshSeen($)
+  if (probed.top && (writes || probed.top !== t.top)) await refreshGit($)
   if (writes) tree.searchIndex = null
   const fresh = await get($)
   const ignored = new Set(fresh.ignored)

@@ -24,7 +24,8 @@ async function writeRoot($: EngineInterface, next: RootState): Promise<void> {
   const changed = tree.mode !== next.mode
   tree.mode = next.mode
   if (next.mode !== 'live') tree.home = null
-  await $.state.set(ROOT, next)
+  // A followed folder lasts only as long as the work in it, so what is saved is the root to go back to.
+  await $.state.set(ROOT, tree.home ? { ...next, ...tree.home } : next)
   if (changed) redraw($)
 }
 
@@ -128,11 +129,21 @@ export async function bootRoot($: EngineInterface, t: FileTree, ready: Promise<v
   }
 }
 
+// True when the root is already on screen; a listing still on its way to another one is dropped.
+async function isShown($: EngineInterface, root: string): Promise<boolean> {
+  const t = await get($)
+  if (t.root !== root || t.nodes.length === 0) return false
+  if (tree.goal !== root) {
+    asked += 1
+    tree.goal = root
+  }
+  return true
+}
+
 export async function reroot($: EngineInterface, root: string, mode: Exclude<RootMode, 'pinned'>, focus = false, isAuto = false): Promise<void> {
   const prev = await readRoot($)
   await writeRoot($, { root, mode, pin: settings.pinnedRoot, warned: prev?.warned ?? '' })
-  const t = await get($)
-  if (t.root !== root || t.nodes.length === 0) await reset($, root, focus, undefined, isAuto)
+  if (!(await isShown($, root))) await reset($, root, focus, undefined, isAuto)
   else if (focus) await openPane($, root, focus)
 }
 
@@ -154,8 +165,7 @@ export async function openTree($: EngineInterface, arg: string, focus: boolean):
       ? await keepSaved($, saved)
       : await pinOrCwd($, '')
   await writeRoot($, next)
-  const t = await get($)
-  if (t.root !== next.root || t.nodes.length === 0) await reset($, next.root, focus)
+  if (!(await isShown($, next.root))) await reset($, next.root, focus)
   else await openPane($, next.root, focus)
   return next.root
 }
@@ -225,6 +235,5 @@ export async function settleRoot($: EngineInterface): Promise<void> {
     mode = 'cwd'
   }
   await writeRoot($, { root, mode, pin: settings.pinnedRoot, warned: checked.warned })
-  const t = await get($)
-  if (t.root !== root || t.nodes.length === 0) await reset($, root)
+  if (!(await isShown($, root))) await reset($, root)
 }

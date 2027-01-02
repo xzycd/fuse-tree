@@ -63,8 +63,7 @@ const Face: ClientModule<FaceProps, number> = (props, surface) => {
   if (isResting) {
     ref.stop?.()
     ref.stop = undefined
-    if (props.mood === 'asleep') ref.pose = poseAt(props, 0, null)
-    else if (props.isStill || surface.isMotionReduced) ref.pose = { x: 0, y: 0, w: props.eyes.w, h: props.eyes.h }
+    ref.pose = props.mood === 'asleep' ? poseAt(props, 0, null) : { x: 0, y: 0, w: props.eyes.w, h: props.eyes.h }
   } else ref.stop ??= surface.every(TICK_MS, () => {
     const to = poseAt(ref.props, Date.now(), ref.pointer)
     const by = to.h <= 2 || ref.pose.h <= 2 ? 0.6 : EASE

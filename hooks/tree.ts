@@ -206,6 +206,17 @@ export function parseGit(stdout: string, root: string, prefix: string): GitStatu
   return { git, ignored, untrackedDirs, branch, files, renamed }
 }
 
+// git's fast ignored list names every file; a folder that holds nothing else becomes one entry again.
+export function foldIgnored(ignored: string[], kept: Set<string>, root: string): string[] {
+  const out = new Set<string>()
+  for (const path of ignored) {
+    let top = path
+    for (let dir = dirname(path); dir !== root && inside(root, dir) && !kept.has(dir); dir = dirname(dir)) top = dir
+    out.add(top)
+  }
+  return [...out]
+}
+
 export function parseNumstat(stdout: string, root: string, prefix: string, into: Record<string, [number, number]>): string[] {
   const map = mapper(root, prefix)
   const modules = new Set<string>()

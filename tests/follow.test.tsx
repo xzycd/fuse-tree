@@ -116,6 +116,8 @@ test('live follow: a folder opened by hand stays for two minutes', { timeoutMs: 
   expect((await ids())[0]).toBe(`${A}/src/x.ts`)
   await clock.advance(20_000)
   await clock.settle()
+  expect((await ids())[0]).toBe(`${A}/src/x.ts`)
+  await write(`${B}/b.ts`)
   expect(await root()).toBe(B)
   await ui.unmount()
 })
@@ -210,4 +212,73 @@ test('two plain folders share the folder just above them, never the one that hol
 test('paths after a leading cd are read from the folder it enters', () => {
   expect(shellPaths('cd ../b && touch lib/x.ts', '/home/k/a', '/home/k')).toEqual(['/home/k/b', '/home/k/b/lib/x.ts'])
   expect(shellPaths('cd ~/b && sed -i s/a/b/ x.ts', '/home/k/a', '/home/k', true)).toContain('/home/k/b/x.ts')
+})
+
+test('live follow: a submodule stays part of the tree that shows it, and a repo of its own inside the folder does not', { timeoutMs: 20_000, options: PLAIN }, async ($, on) => {
+  const w = TWO()
+  Object.assign(w, { tops: { ...w.tops, [`${A}/sub`]: `${A}/sub`, [`${A}/own`]: `${A}/own` }, commons: { [`${A}/sub`]: `${A}/.git/modules/sub` } })
+  w.dirs[`${A}/sub`] = [['s.ts', 'file'], ['t.ts', 'file']]
+  w.dirs[`${A}/own`] = [['o.ts', 'file']]
+  const { ui, write, root } = await session($, on, w)
+  await write(`${A}/sub/s.ts`)
+  await write(`${A}/sub/t.ts`)
+  expect(await root()).toBe(A)
+  await write(`${A}/own/o.ts`)
+  await write(`${A}/own/o.ts`)
+  expect(await root()).toBe(`${A}/own`)
+  await ui.unmount()
+})
+
+test('live follow: a home folder under git never becomes the root', { timeoutMs: 20_000, options: PLAIN }, async ($, on) => {
+  const w = TWO()
+  Object.assign(w, { tops: { ...w.tops, '/home/k': '/home/k' } })
+  w.dirs['/home/k'] = [['a', 'dir'], ['b', 'dir'], ['notes', 'dir']]
+  w.dirs['/home/k/notes'] = [['n.md', 'file'], ['m.md', 'file']]
+  const { ui, write, root } = await session($, on, w)
+  await write('/home/k/notes/n.md')
+  await write('/home/k/notes/m.md')
+  expect(await root()).toBe('/home/k/notes')
+  await ui.unmount()
+})
+
+const fuse = ($: Engine, args: string) => $.command.run({ command: 'fuse', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 200 } })
+
+test('live follow: picking the folder on screen cancels a move that is still listing', { timeoutMs: 20_000, options: PLAIN }, async ($, on) => {
+  const { ui, ids, clock } = await session($, on, TWO({ delays: { [B]: [400] } }))
+  await $.tool.call({ tool: 'Edit', file_path: `${B}/b.ts`, old_string: 'a', new_string: 'b' })
+  await clock.advance(100)
+  await fuse($, A)
+  await clock.advance(6_000)
+  await clock.settle()
+  expect((await ids())[0]).toBe(`${A}/src`)
+  await ui.unmount()
+})
+
+test('live follow: a folder picked by hand is the one a cleared session comes back to', { timeoutMs: 20_000, options: PLAIN }, async ($, on) => {
+  on('session.end', (_$, e) => ({ sessionId: e.sessionId }))
+  const { ui, write, ids, root, clock } = await session($, on, TWO())
+  await fuse($, `${A}/src`)
+  await clock.advance(130_000)
+  await clock.settle()
+  await write(`${B}/b.ts`)
+  expect(await root()).toBe(B)
+  await $.session.end({ reason: 'clear', sessionId: 'test-session', resume: { id: 'test-session' } })
+  await clock.advance(10)
+  await clock.settle()
+  expect((await ids())[0]).toBe(`${A}/src/x.ts`)
+  await ui.unmount()
+})
+
+test('live follow: a move still waiting when the turn ends is dropped', { timeoutMs: 20_000, options: PLAIN }, async ($, on) => {
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('turn.complete', (_$, e) => ({ text: e.answer }))
+  const { ui, write, root, clock } = await session($, on, TWO())
+  await $.turn.start({ turnId: 't1', text: '' })
+  await write(`${A}/a.ts`)
+  await write(`${B}/b.ts`, 100)
+  await $.turn.complete({ turnId: 't1', answer: '', durationMs: 0, isAborted: false, reason: 'answer' })
+  await clock.advance(15_000)
+  await clock.settle()
+  expect(await root()).toBe(A)
+  await ui.unmount()
 })

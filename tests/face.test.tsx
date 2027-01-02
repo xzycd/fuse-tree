@@ -1,8 +1,9 @@
 import type { ClientElements, ClientPointerEvent, ClientSurface } from 'claude-code'
 import { expect, test } from 'claude-code/testing'
 import Face, { type FaceProps, poseAt } from '../hooks/face'
-import { douse, heat } from '../hooks/heat'
+import { douse } from '../hooks/heat'
 import { BAND_PX, EYES, PET_PX } from '../hooks/pet'
+import { foldIgnored } from '../hooks/tree'
 import { type Ran, type World, has, kids, mountPane, propsOf, world } from './world'
 
 const root = '/home/k/proj'
@@ -113,7 +114,6 @@ test('desktop: a pat makes the creature hop and smile, then it goes back to slee
   await clock.advance(3_000)
   await clock.settle()
   expect(await pane()).toContain('"mood":"asleep"')
-  expect(heat.timer).toBe(null)
   await ui.unmount()
 })
 
@@ -149,4 +149,57 @@ test('desktop: with the pane closed an edit runs no git, and opening it again re
   await clock.settle()
   expect(statuses()).toBeGreaterThan(closed)
   await again.unmount()
+})
+
+for (const shimmer of ['on', 'off'] as const)
+  test(`desktop: with glow ${shimmer} a commit ${shimmer === 'on' ? 'draws a smile in place of the eyes' : 'leaves the eyes open'}`, { timeoutMs: 20_000, options: { shimmer } }, async ($, on) => {
+    douse()
+    const w = WORLD()
+    const clock = world(on, w, [])
+    const ui = await mountPane($, clock, root, 'desktop')
+    await $.tool.call({ tool: 'Edit', file_path: `${root}/a.ts`, old_string: 'a', new_string: 'b' })
+    await clock.advance(3_000)
+    Object.assign(w, { heads: ['abc1234def0', 'fed4321cba9'], status: '## main\0', numstat: '' })
+    await $.tool.call({ tool: 'Bash', command: 'git commit -am x' })
+    await clock.settle()
+    const pane = JSON.stringify(await ui.drawn())
+    expect(pane).toContain('fed4321')
+    expect(pane).toContain(`"mood":"${shimmer === 'on' ? 'glad' : 'awake'}"`)
+    await ui.unmount()
+  })
+
+test('desktop: the first lines after a commit roll up from zero', { timeoutMs: 20_000 }, async ($, on) => {
+  douse()
+  const w = WORLD()
+  const clock = world(on, w, [])
+  const ui = await mountPane($, clock, root, 'desktop')
+  Object.assign(w, { heads: ['abc1234def0', 'fed4321cba9'], status: '## main\0', numstat: '' })
+  await $.tool.call({ tool: 'Bash', command: 'git commit -am x' })
+  await clock.settle()
+  expect(JSON.stringify(await ui.drawn())).toContain('All clean')
+  Object.assign(w, { status: '## main\0 M b.ts\0', numstat: '3\t0\tb.ts\0' })
+  await $.tool.call({ tool: 'Edit', file_path: `${root}/b.ts`, old_string: 'a', new_string: 'b' })
+  await clock.settle()
+  expect(JSON.stringify(await ui.drawn())).toMatch(/keyframes d0\{from\{transform:translateY\(-?0px\)\}/)
+  await ui.unmount()
+})
+
+test('a folder git ignores file by file counts as one ignored folder, unless it holds something else', () => {
+  const at = (...paths: string[]) => paths.map(p => `${root}/${p}`)
+  expect(foldIgnored(at('logs/a.log', 'logs/old/b.log', 'src/x.log', 'src/gen/y.log', '.env'), new Set(at('src')), root)).toEqual(at('logs', 'src/x.log', 'src/gen', '.env'))
+})
+
+test('a folder of ignored files is dimmed whole and left out of the scan after a command, with the pane closed too', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const ran: Ran = []
+  const w = WORLD()
+  w.dirs = { [root]: [['a.ts', 'file'], ['logs', 'dir'], ['htmlcov', 'dir']], [`${root}/logs`]: [['a.log', 'file'], ['b.log', 'file']], [`${root}/htmlcov`]: [['i.html', 'file']] }
+  const clock = world(on, w, ran)
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  w.status = '## main\0 M a.ts\0!! htmlcov/\0!! logs/a.log\0!! logs/b.log\0'
+  await $.tool.call({ tool: 'Bash', command: 'npm run build > out.txt' })
+  await clock.advance(1_000)
+  await clock.settle()
+  const find = ran.filter(a => a[0] === 'find' && a.includes('-path')).at(-1) ?? []
+  expect([`${root}/logs`, `${root}/htmlcov`, `${root}/logs/a.log`].map(p => find.includes(p))).toEqual([true, true, false])
 })

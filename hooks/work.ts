@@ -9,7 +9,7 @@ import { resolve } from './git'
 import { reroot, followCwd } from './root'
 
 export type Touch = { repo: string; write: boolean; at: number; common?: string; agent?: boolean }
-type Repo = { top: string; common: string }
+export type Repo = { top: string; common: string }
 
 const WORK_WINDOW_MS = 180_000
 const WORK_COOLDOWN_MS = 120_000

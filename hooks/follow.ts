@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { dirname, inside, isAbsolute, posix } from './tree'
-import { repoOf, shellPaths } from './work'
+import { type Repo, repoOf, shellPaths } from './work'
 import { broad, type Since } from './listing'
 import { following, gotoMode, machine, marking, settings, tree, zjump } from './state'
 import { homeOf, moveTo } from './root'
@@ -14,6 +14,7 @@ const FLIPS_MS = 60_000
 const FLIPS_DWELL_MS = 30_000
 const PICK_MS = 120_000
 const TOUCH_MS = 20_000
+const STALE_MS = 30_000
 const GROW = 2
 const STATS = 12
 const PATHS = 12
@@ -35,11 +36,15 @@ export function sharedFolder(a: string, b: string): string {
   return ''
 }
 
+// A submodule keeps its git folder inside the parent's, so it stays part of the tree that shows it.
+const belongs = (repo: Repo | null | undefined, to: Repo | null | undefined): boolean =>
+  repo?.top === to?.top || Boolean(repo && to && inside(`${to.common}/modules`, repo.common))
+
 async function targetOf($: EngineInterface, dir: string, root: string): Promise<{ root: string; isPlain: boolean } | null> {
   const home = await homeOf($)
-  const [repo, here, base] = await Promise.all([repoOf($, dir), repoOf($, root), repoOf($, home.root)])
-  if (inside(root, dir) && repo?.top === here?.top) return { root, isPlain: false }
-  if (inside(home.root, dir) && repo?.top === base?.top) return { root: home.root, isPlain: false }
+  const [repo, here, base] = (await Promise.all([dir, root, home.root].map(p => repoOf($, p)))).map(r => (r && !broad(r.top) ? r : null))
+  if (inside(root, dir) && belongs(repo, here)) return { root, isPlain: false }
+  if (inside(home.root, dir) && belongs(repo, base)) return { root: home.root, isPlain: false }
   if (repo && inside(repo.top, dir)) return { root: repo.top, isPlain: false }
   const near = following.want?.isPlain ? following.want.root : here ? '' : root
   const to = (near && sharedFolder(near, dir)) || dir
@@ -53,6 +58,10 @@ async function goIfDue($: EngineInterface): Promise<string[] | null> {
   if (!want) return null
   const now = await $.clock.now()
   const t = await get($)
+  if (now - want.at > STALE_MS) {
+    following.want = null
+    return null
+  }
   const isQuiet = now - following.insideAt >= QUIET_MS
   if (want.writes < 2 && (want.isWeak || !isQuiet)) return null
   if (want.isAgent && !isQuiet) return null
@@ -86,6 +95,7 @@ async function weigh($: EngineInterface, wrote: Wrote[]): Promise<string[] | nul
       ...to,
       paths: [...(isSame ? last.paths : []), ...(w.path ? [w.path] : [])].slice(-PATHS),
       writes: isSame ? last.writes + 1 : 1,
+      at: await $.clock.now(),
       isAgent: w.isAgent && (!isSame || last.isAgent),
       isWeak: w.isAgent || Boolean(w.isWeak) || (to.isPlain && Boolean(top)) || underHome(w.dir).startsWith('.'),
     }
@@ -110,6 +120,11 @@ export async function followLater($: EngineInterface): Promise<boolean> {
   const paths = following.want && (await inLine(() => goIfDue($)))
   if (paths?.length) void touched($, paths, 'orange', true)
   return Boolean(paths)
+}
+
+// A move still waiting when the turn ends would land while the user is reading.
+export function endFollow(): void {
+  void inLine(async () => (following.want = null))
 }
 
 export async function handled($: EngineInterface): Promise<void> {

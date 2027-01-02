@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 import { get, patch, setActivities } from './store'
-import { parseGit, parseNumstat, join, rollCounts, rollUp, dirname, mapper, relative, inside, isAbsolute, posix } from './tree'
+import { ancestorsOf, foldIgnored, parseGit, parseNumstat, join, rollCounts, rollUp, dirname, mapper, relative, inside, isAbsolute, posix } from './tree'
 import { isIgnored, loadDirs, openDirs, type Since } from './listing'
 import { flashing, vcs, machine, tree, settings, ui } from './state'
 import { resolve, type GitAction, chainOf } from './git'
@@ -14,6 +14,7 @@ let gitRun: Promise<void> | null = null
 let gitNext: Promise<void> | null = null
 let lastSync = 0
 let lastRead = ''
+let folded = { key: '', ignored: [] as string[] }
 
 export async function git($: EngineInterface, cwd: string, args: string[], timeoutMs = 20_000, stdin?: string) {
   return $.process.run(['git', '--no-optional-locks', '-C', cwd, ...args], { timeoutMs, env: { GIT_OPTIONAL_LOCKS: '0' }, ...(stdin === undefined ? {} : { stdin }) })
@@ -55,6 +56,17 @@ export async function detectRepo($: EngineInterface): Promise<void> {
   await patch($, cur => (cur.root === t.root ? { top, prefix } : {}))
 }
 
+async function ignoredIn($: EngineInterface, root: string, key: string, ignored: string[], shown: string[]): Promise<string[]> {
+  if (folded.key === key) return folded.ignored
+  const kept = new Set(shown.flatMap(p => [p, ...ancestorsOf(p, root)]))
+  if (ignored.some(p => dirname(p) !== root && !kept.has(dirname(p)))) {
+    const tracked = await git($, root, ['ls-tree', '-d', '-r', '--name-only', '-z', 'HEAD'])
+    if (tracked.exitCode === 0) for (const rel of tracked.stdout.split('\0').filter(Boolean)) kept.add(join(root, rel))
+  }
+  folded = { key, ignored: foldIgnored(ignored, kept, root) }
+  return folded.ignored
+}
+
 async function readGit($: EngineInterface): Promise<void> {
   const t = await get($)
   if (!t.root || !t.top) return
@@ -81,12 +93,13 @@ async function readGit($: EngineInterface): Promise<void> {
     vcs.dirty = { root, files, renamed: parsed.renamed, modules }
     const key = [flashing.generation, root, status.stdout, head.stdout, listed].join('\n')
     if (key === lastRead) return
+    const ignored = await ignoredIn($, root, [root, status.stdout, listed].join('\n'), parsed.ignored, [...Object.keys(parsed.git), ...Object.keys(files)])
     lastRead = key
     await patch($, cur =>
       cur.root === root
         ? {
             git: gitShown,
-            ignored: parsed.ignored,
+            ignored,
             untrackedDirs: parsed.untrackedDirs,
             branch: parsed.branch,
             counts: rollCounts(files, root),

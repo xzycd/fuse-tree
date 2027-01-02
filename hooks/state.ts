@@ -302,7 +302,7 @@ export const working: Working = {
 }
 
 type Following = {
-  want: { root: string; isPlain: boolean; paths: string[]; writes: number; isAgent: boolean; isWeak: boolean } | null
+  want: { root: string; isPlain: boolean; paths: string[]; writes: number; at: number; isAgent: boolean; isWeak: boolean } | null
   insideAt: number
   pickedAt: number
   touchedAt: number

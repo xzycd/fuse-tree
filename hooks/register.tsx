@@ -24,7 +24,7 @@ import { picks } from './select'
 import { grepOn } from './grep'
 import { scrollSplit, scrollPreview } from './preview'
 import { readOptions } from './options'
-import { followLater, followWrites, handled, resetFollow, shellWrote } from './follow'
+import { endFollow, followLater, followWrites, handled, resetFollow, shellWrote } from './follow'
 import { onMessage } from './messages'
 import { renderPane } from './pane'
 import { changesText } from './changes'
@@ -251,6 +251,7 @@ export const register: Register = (on, options: FuseOptions) => {
       working.mainBusy = false
       if (e.reason === 'aborted') unsure()
       endWork()
+      endFollow()
       if (ui.nativeScroll) redraw($)
       void considerWork($)
     }

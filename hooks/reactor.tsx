@@ -23,7 +23,7 @@ const NAME_GAP_PX = 14
 const HALOS = [['trail-far', 0.7], ['trail-near', 0.2]] as const
 
 function moodOf(now: number): FaceProps['mood'] {
-  if (now - heat.gladAt < GLAD_MS) return 'glad'
+  if (settings.shimmerOn && now - heat.gladAt < GLAD_MS) return 'glad'
   return heat.isBusy || now - Math.max(heat.comboAt, heat.commitAt) < QUIET_MS ? 'awake' : 'asleep'
 }
 
@@ -39,7 +39,8 @@ export function reactorBar(c: Look & Layout & Toolbar) {
   const commitAt = isMoving ? heat.commitAt : 0
   const b = t.branch
   const hasLines = totals[0] + totals[1] > 0
-  const tally = hasLines ? tallySvg(g, still(rolled(`lines ${t.root}`, totals[0], now)), totals[1], Boolean(write), now) : null
+  const lines = still(rolled(`lines ${t.root}`, totals[0], now))
+  const tally = hasLines ? tallySvg(g, lines, totals[1], Boolean(write), now) : null
   const badge = combo > 1 && isMoving ? comboSvg(g, combo, heat.comboAt, heat.milestoneAt, now) : null
   const pill = badge && PET_PX + (tally?.width ?? 0) + badge.width + PX_PER_CHAR * 2 <= e.props.bodyColumns * PX_PER_CHAR ? badge : null
   const doing = working.doing
