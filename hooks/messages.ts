@@ -7,6 +7,7 @@ import { gotoRows, gotoTo } from './goto'
 import { scrollSplit, toggleSplit, turnPage, diffFile, closePreview, editPreview, jumpDiff, scrollPreview } from './preview'
 import { pickTile, mapKey } from './scans'
 import { sync } from './gitstate'
+import { handled } from './follow'
 import { get, patch } from './store'
 import { copyPath, pickOnly, markRange, pickRow } from './select'
 import { jumpTo } from './jump'
@@ -33,7 +34,10 @@ export const onMessage: Hook<'ui.message'> = async ($, e, next) => {
   if (e.requestId === PANE && e.element.startsWith('button-') && e.data && typeof e.data === 'object') {
     const id = e.element.slice('button-'.length)
     const data = headerMessage(e.data)
-    if (data.press) await pressHeader($, id)
+    if (data.press) {
+      await handled($)
+      await pressHeader($, id)
+    }
     else if (data.over === true || ui.hovered === id) {
       ui.hovered = data.over === true ? id : ''
       redraw($)
@@ -70,6 +74,7 @@ export const onMessage: Hook<'ui.message'> = async ($, e, next) => {
     }
     return {}
   }
+  void handled($)
   void sync($)
   const t = await get($)
   if (typeof data.copy === 'string') {

@@ -55,6 +55,15 @@ async function list($: EngineInterface, dir: string): Promise<FileNode[] | null>
   }
 }
 
+export async function listNodes($: EngineInterface, dirs: string[], known: FileNode[]): Promise<FileNode[]> {
+  const listed = new Map<string, FileNode[]>()
+  await Promise.all(dirs.filter(Boolean).map(async dir => {
+    const kids = await list($, dir)
+    if (kids) listed.set(dir, kids)
+  }))
+  return replaceChildren(known, listed)
+}
+
 export async function loadDirs($: EngineInterface, dirs: string[]): Promise<Map<string, FileNode[]>> {
   const root = (await get($)).root
   const seq = ++listSeq

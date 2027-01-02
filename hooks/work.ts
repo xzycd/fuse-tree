@@ -5,6 +5,7 @@ import { settings, machine, working, tree } from './state'
 import { canCd } from './jump'
 import { cwdOf, shortPath } from './util'
 import { get } from './store'
+import { resolve } from './git'
 import { reroot, followCwd } from './root'
 
 export type Touch = { repo: string; write: boolean; at: number; common?: string; agent?: boolean }
@@ -30,17 +31,18 @@ function workIgnored(path: string, home: string, extra: string[] = []): boolean 
   return /^[A-Za-z]:\/Windows\/Temp(\/|$)/i.test(path) || roots.some(r => path === r || path.startsWith(`${r}/`))
 }
 
-export function shellPaths(command: string, cwd: string, home: string): string[] {
+export function shellPaths(command: string, cwd: string, home: string, withNames = false): string[] {
   const out: string[] = []
   const lead = /^\s*cd\s+("[^"]+"|'[^']+'|\S+)/.exec(command)
+  const into = lead?.[1]?.replace(/^["']|["']$/g, '')
+  const from = (into ? resolve(cwd, into, home) : posix(cwd)).replace(/\/+$/, '')
   for (const raw of [lead?.[1], ...command.split(/[\s;&|()<>=]+/)]) {
     if (!raw) continue
     const token = raw.replace(/^["']|["']$/g, '').replace(/[,:]+$/, '').replace(/\\/g, '/')
-    const base = cwd.replace(/\/+$/, '')
     if (token.startsWith('~/') && home) out.push(`${home}${token.slice(1)}`)
     else if (/^(\/[^/]|[A-Za-z]:\/)/.test(token)) out.push(token)
-    else if (raw === lead?.[1] && cwd) out.push(`${base}/${token}`)
-    else if (cwd && token.includes('/') && /^[\w.@][\w./@-]*$/.test(token)) out.push(`${base}/${token}`)
+    else if (raw === lead?.[1] && cwd) out.push(from)
+    else if (from && (token.includes('/') || (withNames && /\.\w+$/.test(token))) && /^[\w.@][\w./@-]*$/.test(token)) out.push(`${from}/${token}`)
   }
   return [...new Set(out.map(p => p.replace(/\/+$/, '') || '/'))]
 }
@@ -101,6 +103,7 @@ export async function repoOf($: EngineInterface, path: string): Promise<Repo | n
       try {
         const run = await git($, dir, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir'], 3_000)
         const [top, common] = run.exitCode === 0 ? run.stdout.split('\n').map(l => posix(l.trim())).filter(l => l && !l.startsWith('--')) : []
+        if (/not a git repository/.test(run.stderr)) break
         if (top && isAbsolute(top)) return { top, common: common ? await commonOf($, dir, common) : `${top}/.git` }
       } catch {}
     }
@@ -132,20 +135,14 @@ export async function considerWork($: EngineInterface): Promise<void> {
   workDeciding = true
   try {
     if (tree.mode === 'pinned') await followCwd($)
-    const moves = settings.jumpMovesClaude && (await canCd($))
-    const base = moves ? await cwdOf($) : (await get($)).root
+    if (!settings.jumpMovesClaude || !(await canCd($))) return
+    const base = await cwdOf($)
     const here = await repoOf($, base)
     const current = here?.top ?? base
     const now = await $.clock.now()
     const touches = here ? working.workTouches.map(t => (t.common === here.common ? { ...t, repo: current } : t)) : working.workTouches
     const repo = pickRepo(touches, current, now, working.workLast)
     if (!repo || inside(repo, base)) return
-    if (!moves) {
-      if (tree.mode === 'pinned') return
-      working.workLast = now
-      await reroot($, repo)
-      return
-    }
     working.workLast = now
     $.clock.after(0, async () => {
       try {

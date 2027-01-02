@@ -24,6 +24,7 @@ import { picks } from './select'
 import { grepOn } from './grep'
 import { scrollSplit, scrollPreview } from './preview'
 import { readOptions } from './options'
+import { followLater, followWrites, handled, resetFollow, shellWrote } from './follow'
 import { onMessage } from './messages'
 import { renderPane } from './pane'
 import { changesText } from './changes'
@@ -51,6 +52,7 @@ export const register: Register = (on, options: FuseOptions) => {
     guarding.outside = []
     working.workTouches = []
     working.workLast = 0
+    resetFollow()
     guarding.guardsLoaded = null
     void loadGuards($)
     tree.cached ??= { ...emptyTree(''), ...(await $.state.get(TREE)).value }
@@ -93,7 +95,7 @@ export const register: Register = (on, options: FuseOptions) => {
       gitPoll = $.clock.every(GIT_POLL_MS, () => {
         polls += 1
         const isDue = working.mainBusy || polls % IDLE_POLLS === 0
-        void followCwd($).then(moved => (moved || !isDue ? undefined : gitChanged($))).then(() => watchTree($))
+        void followCwd($).then(moved => moved || followLater($)).then(moved => (moved || !isDue ? undefined : gitChanged($))).then(() => watchTree($))
       })
       await shown
     })()
@@ -173,6 +175,10 @@ export const register: Register = (on, options: FuseOptions) => {
         scheduleScan($, { ...job, actions: proven(pending, results) })
       })()
       if (tree.mode === 'cwd' && /(^|[;&|\s])(cd|pushd|popd)(\s|$)/.test(command)) $.clock.after(400, () => void followCwd($))
+      if (!result.isError && !quiet) void shellWrote($, command, cwd, since).then(({ files, dirs }) => {
+        if (files.length) void touched($, files, 'orange', settings.showWrites, Boolean(e.agentId))
+        else void followWrites($, dirs.slice(0, 1).map(dir => ({ dir, isAgent: Boolean(e.agentId), isWeak: true })))
+      })
       if (!result.isError) void noteWork($, shellPaths(command, cwd, machine.home), shellWrites(command) && result.isReadOnly !== true, Boolean(e.agentId))
     } else {
       const file =
@@ -181,7 +187,7 @@ export const register: Register = (on, options: FuseOptions) => {
           : 'notebook_path' in e && typeof e.notebook_path === 'string'
             ? e.notebook_path
             : ''
-      if (file) void touched($, [file], 'orange', settings.showWrites)
+      if (file) void touched($, [file], 'orange', settings.showWrites, Boolean(e.agentId))
       if (file) void noteFiles($, [file], true, Boolean(e.agentId))
       if (file) void noteOutside($, file)
     }
@@ -314,6 +320,7 @@ export const register: Register = (on, options: FuseOptions) => {
   })
 
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    void handled($)
     if (ui.nativeScroll) return next(e)
     const t = await get($)
     if (t.preview) {

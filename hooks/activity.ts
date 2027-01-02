@@ -9,6 +9,7 @@ import { removeTemp, exists } from './util'
 import { settleSizes, staleSizes, writtenNow } from './sizes'
 import { changedInRepo, changedSince, deletedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
 import { followCwd } from './root'
+import { followWrites } from './follow'
 import { anchorAt } from './select'
 import { SEARCH_REVEAL_LIMIT } from './search'
 import { staleGrep } from './grep'
@@ -201,12 +202,12 @@ export function dropPreviews(paths: string[]): void {
   if (previewing.peeked && changed.has(previewing.peeked.path)) previewing.peeked = null
 }
 
-type Touches = { paths: string[]; tone: string; show: boolean; session: number }
+type Touches = { paths: string[]; tone: string; show: boolean; session: number; isAgent: boolean }
 let touches: Touches[] = []
 let touching: Promise<void> | null = null
 
-export function touched($: EngineInterface, paths: string[], tone: string, show: boolean): Promise<void> {
-  touches.push({ paths: paths.map(posix), tone, show, session: tree.session })
+export function touched($: EngineInterface, paths: string[], tone: string, show: boolean, isAgent = false): Promise<void> {
+  touches.push({ paths: paths.map(posix), tone, show, session: tree.session, isAgent })
   touching ??= (async () => {
     try {
       while (touches.length) {
@@ -230,15 +231,22 @@ async function settleTouches($: EngineInterface, queued: Touches[]): Promise<voi
     markStale($, written)
     staleGrep($)
   }
-  const shown = batch.filter(b => b.show)
-  await noteTouched($, shown.flatMap(b => b.paths), session)
+  await noteTouched($, batch.filter(b => b.show).flatMap(b => b.paths), session)
   if (await followCwd($)) return
+  const wrote = batch.filter(b => b.tone !== 'purple').flatMap(b => b.paths.filter(isAbsolute).map(p => ({ dir: dirname(p), ...(b.show ? { path: p } : {}), isAgent: b.isAgent })))
+  const { root } = await get($)
+  const follows = followWrites($, wrote)
+  if (wrote.some(w => !inside(root, w.dir))) {
+    const paths = (await follows)?.filter(p => !written.includes(p))
+    if (paths?.length) batch.unshift({ paths, tone: 'orange', show: true, session, isAgent: false })
+  }
   const t = await get($)
   if (!t.root) return
   const keep = (paths: string[]) => paths.filter(p => inside(t.root, p) && !isIgnored(t.root, p)).slice(0, SEARCH_REVEAL_LIMIT)
   const writes = [...new Set(batch.filter(b => b.tone !== 'purple').flatMap(b => keep(b.paths)))]
   const reads = [...new Set(batch.filter(b => b.tone === 'purple').flatMap(b => keep(b.paths)))]
   if (!writes.length && !reads.length) return
+  const shown = batch.filter(b => b.show)
   const tones: Record<string, string> = {}
   for (const b of shown) for (const p of keep(b.paths)) if (b.tone !== 'purple' || !tones[p]) tones[p] = b.tone
   const edits = Math.max(1, shown.filter(b => b.tone !== 'purple').length)

@@ -562,10 +562,10 @@ test('touched only: the button hides every file Claude has not touched this sess
   expect(await under('/home/k')()).toEqual(['proj'])
   await ui.press({ key: 'cwd' })
   await clock.settle()
-  expect(await shown()).toEqual(['src', 'a.ts'])
+  expect(await shown()).toEqual(['src', 'src/x.ts', 'a.ts'])
   await ui.press({ key: 'touched' })
   await clock.settle()
-  expect(await shown()).toEqual(['docs', 'src', 'a.ts', 'b.ts'])
+  expect(await shown()).toEqual(['docs', 'src', 'src/x.ts', 'src/y.ts', 'a.ts', 'b.ts'])
   await ui.unmount()
 })
 
@@ -1515,6 +1515,7 @@ test('open at start off: no pane at start, on a cwd change or a prompt, until /f
   const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: a, top: '', dirs: { [a]: [['a.txt', 'file']], [b]: [['b.txt', 'file']], [c]: [['c.txt', 'file']] }, status: '', numstat: '' }
   const clock = world(on, w, ran)
   const before = opens.length
+  on('ui.panes', () => ({ value: opens.length > before ? [{ id: 'fuse-tree', title: 'Files', isFocused: false, isShown: true, isPlaced: true }] : [] }))
   await $.session.start({ cwd: a, surface: 'terminal', isInteractive: true })
   await clock.settle()
   w.cwd = b

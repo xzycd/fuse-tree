@@ -134,6 +134,8 @@ type Tree = {
   watcher: { key: string; stop: () => void } | null
   searchIndex: { root: string; paths: Promise<Indexed> } | null
   mode: RootMode
+  home: { root: string; mode: 'cwd' | 'hand' } | null
+  goal: string
   session: number
 }
 
@@ -144,6 +146,8 @@ export const tree: Tree = {
   watcher: null,
   searchIndex: null,
   mode: 'cwd',
+  home: null,
+  goal: '',
   session: 0,
 }
 
@@ -291,6 +295,22 @@ export const working: Working = {
   workLast: 0,
   mainBusy: false,
   doing: null,
+}
+
+type Following = {
+  want: { root: string; isPlain: boolean; paths: string[]; writes: number; isAgent: boolean; isWeak: boolean } | null
+  insideAt: number
+  pickedAt: number
+  touchedAt: number
+  moves: number[]
+}
+
+export const following: Following = {
+  want: null,
+  insideAt: -Infinity,
+  pickedAt: -Infinity,
+  touchedAt: -Infinity,
+  moves: [],
 }
 
 type Linking = {

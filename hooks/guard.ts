@@ -105,13 +105,14 @@ export async function noteOutside($: EngineInterface, file: string): Promise<voi
   const t = await get($)
   const cwd = await cwdOf($)
   const abs = resolve(cwd, posix(file), machine.home)
-  if (!outsideOf(t.top || t.root, abs) || guarding.outside.includes(abs)) return
+  const base = tree.mode === 'live' && tree.home ? ((await repoOf($, tree.home.root))?.top ?? tree.home.root) : t.top || t.root
+  if (!outsideOf(base, abs) || guarding.outside.includes(abs)) return
   if (tree.mode === 'pinned') {
     const own = (await repoOf($, cwd))?.top || cwd
     if (own && inside(own, abs)) return
   }
   guarding.outside = [...guarding.outside, abs]
-  if (guarding.outside.length === 1) $.ui.toast(`Claude wrote outside ${shortPath(t.top || t.root)}: ${shortPath(abs)}. w lists these writes.`)
+  if (guarding.outside.length === 1) $.ui.toast(`Claude wrote outside ${shortPath(base)}: ${shortPath(abs)}. w lists these writes.`)
   if (previewing.previewed?.path === OUTSIDE) previewing.previewed = null
   redraw($)
 }

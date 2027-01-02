@@ -42,10 +42,15 @@ async function gitRoot($: EngineInterface, root: string) {
   return { top: posix(top.trim()), prefix: prefix.trim() }
 }
 
+export function repoAt($: EngineInterface, root: string): Promise<{ top: string; prefix: string }> {
+  const none = { top: '', prefix: '' }
+  return root ? gitRoot($, root).catch(() => none) : Promise.resolve(none)
+}
+
 export async function detectRepo($: EngineInterface): Promise<void> {
   const t = await get($)
   if (!t.root) return
-  const { top, prefix } = await gitRoot($, t.root).catch(() => ({ top: '', prefix: '' }))
+  const { top, prefix } = await repoAt($, t.root)
   await patch($, cur => (cur.root === t.root ? { top, prefix } : {}))
 }
 

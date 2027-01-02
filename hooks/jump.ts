@@ -4,7 +4,7 @@ import { zjump, ui, working, settings } from './state'
 import { get } from './store'
 import { indexPaths } from './search'
 import { focusPane, shortPath, cwdOf } from './util'
-import { reroot } from './root'
+import { pickRoot } from './root'
 import { redraw } from './redraw'
 
 type Visit = { n: number; at: number }
@@ -188,7 +188,7 @@ export async function jumpTo($: EngineInterface, dir: string): Promise<void> {
   }
   jumpClose($, true)
   working.workLast = await $.clock.now()
-  await reroot($, dir)
+  await pickRoot($, dir)
   if (!settings.jumpMovesClaude || (await cwdOf($)) === dir || !(await canCd($))) return
   $.clock.after(0, async () => {
     try {
