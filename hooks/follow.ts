@@ -1,5 +1,5 @@
 import type { EngineInterface } from 'claude-code'
-import { dirname, inside, isAbsolute, posix } from './tree'
+import { dirname, inside, isAbsolute, join, posix } from './tree'
 import { type Repo, repoOf, shellPaths } from './work'
 import { broad, type Since } from './listing'
 import { following, gotoMode, machine, marking, settings, tree, zjump } from './state'
@@ -36,15 +36,19 @@ export function sharedFolder(a: string, b: string): string {
   return ''
 }
 
-// A submodule keeps its git folder inside the parent's, so it stays part of the tree that shows it.
-const belongs = (repo: Repo | null | undefined, to: Repo | null | undefined): boolean =>
-  repo?.top === to?.top || Boolean(repo && to && inside(`${to.common}/modules`, repo.common))
+// A submodule stays part of the tree that shows it. Its git folder can sit in several places, so the parent's list decides.
+async function belongs($: EngineInterface, repo: Repo | null | undefined, to: Repo | null | undefined): Promise<boolean> {
+  if (repo?.top === to?.top) return true
+  if (!repo || !to || !inside(to.top, repo.top)) return false
+  const listed = String(await $.fs.read(join(to.top, '.gitmodules')).catch(() => ''))
+  return [...listed.matchAll(/^\s*path\s*=\s*"?(.+?)"?\s*$/gm)].some(m => inside(join(to.top, m[1] ?? ''), repo.top))
+}
 
 async function targetOf($: EngineInterface, dir: string, root: string): Promise<{ root: string; isPlain: boolean } | null> {
   const home = await homeOf($)
   const [repo, here, base] = (await Promise.all([dir, root, home.root].map(p => repoOf($, p)))).map(r => (r && !broad(r.top) ? r : null))
-  if (inside(root, dir) && belongs(repo, here)) return { root, isPlain: false }
-  if (inside(home.root, dir) && belongs(repo, base)) return { root: home.root, isPlain: false }
+  if (inside(root, dir) && (await belongs($, repo, here))) return { root, isPlain: false }
+  if (inside(home.root, dir) && (await belongs($, repo, base))) return { root: home.root, isPlain: false }
   if (repo && inside(repo.top, dir)) return { root: repo.top, isPlain: false }
   const near = following.want?.isPlain ? following.want.root : here ? '' : root
   const to = (near && sharedFolder(near, dir)) || dir

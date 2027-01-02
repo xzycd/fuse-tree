@@ -72,7 +72,8 @@ async function readGit($: EngineInterface): Promise<void> {
   if (!t.root || !t.top) return
   const root = t.root
   try {
-    const [status, head] = await Promise.all([
+    const [index, status, head] = await Promise.all([
+      indexAt($, root),
       git($, root, ['status', '--porcelain=v1', '-b', '-z', '--ignored=matching', '--untracked-files=normal', '--', '.']),
       git($, root, ['diff', 'HEAD', '--raw', '--numstat', '-z', '--', '.']),
     ])
@@ -91,9 +92,9 @@ async function readGit($: EngineInterface): Promise<void> {
     for (const path of Object.keys(files)) if (isIgnored(root, path)) delete files[path]
     const gitShown = Object.fromEntries(Object.entries(parsed.git).filter(([path]) => !isIgnored(root, path)))
     vcs.dirty = { root, files, renamed: parsed.renamed, modules }
-    const key = [flashing.generation, root, status.stdout, head.stdout, listed].join('\n')
+    const ignored = await ignoredIn($, root, [root, index, status.stdout, listed].join('\n'), parsed.ignored, [...Object.keys(parsed.git), ...Object.keys(files)])
+    const key = [flashing.generation, root, status.stdout, head.stdout, listed, ...ignored].join('\n')
     if (key === lastRead) return
-    const ignored = await ignoredIn($, root, [root, status.stdout, listed].join('\n'), parsed.ignored, [...Object.keys(parsed.git), ...Object.keys(files)])
     lastRead = key
     await patch($, cur =>
       cur.root === root
@@ -276,9 +277,7 @@ export async function gitPaths($: EngineInterface, root: string, prefix: string,
 }
 
 export async function gitChanged($: EngineInterface): Promise<void> {
-  const root = (await get($)).root
-  if (gitDirOf.root !== root || !gitDirOf.dir) gitDirOf = { root, dir: await gitDir($, root) }
-  const gd = gitDirOf.dir
+  const gd = await gitDirAt($, (await get($)).root)
   const stamps = gd ? await Promise.all(['index', 'HEAD'].map(f => $.fs.stat(join(gd, f)).then(st => st.mtimeMs, () => 0))) : []
   const stamp = gd ? `${gd}:${stamps.join(':')}` : ''
   const before = vcs.gitStamp
@@ -287,6 +286,17 @@ export async function gitChanged($: EngineInterface): Promise<void> {
     await detectRepo($)
     void sync($, true)
   } else if (before && stamp && before !== stamp) void sync($, true)
+}
+
+async function gitDirAt($: EngineInterface, root: string): Promise<string> {
+  if (gitDirOf.root !== root || !gitDirOf.dir) gitDirOf = { root, dir: await gitDir($, root) }
+  return gitDirOf.dir
+}
+
+// A merge or reset can change which folders are tracked and leave the status text as it was; the index always moves.
+async function indexAt($: EngineInterface, root: string): Promise<number> {
+  const dir = await gitDirAt($, root)
+  return dir ? $.fs.stat(join(dir, 'index')).then(st => st.mtimeMs, () => 0) : 0
 }
 
 async function gitDir($: EngineInterface, cwd: string): Promise<string> {

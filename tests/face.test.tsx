@@ -203,3 +203,22 @@ test('a folder of ignored files is dimmed whole and left out of the scan after a
   const find = ran.filter(a => a[0] === 'find' && a.includes('-path')).at(-1) ?? []
   expect([`${root}/logs`, `${root}/htmlcov`, `${root}/logs/a.log`].map(p => find.includes(p))).toEqual([true, true, false])
 })
+
+test('a merge that brings tracked files into an ignored folder shows it again, though git status reads the same', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+  const ran: Ran = []
+  const w = WORLD()
+  w.status = '## main\0!! config/local.env\0'
+  w.dirs = { [root]: [['.git', 'dir'], ['a.ts', 'file'], ['config', 'dir']], [`${root}/.git`]: [['index', 'file'], ['HEAD', 'file']], [`${root}/config`]: [['local.env', 'file']] }
+  const clock = world(on, w, ran)
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  const isPruned = async (command: string) => {
+    await $.tool.call({ tool: 'Bash', command })
+    await clock.advance(1_000)
+    await clock.settle()
+    return ran.filter(a => a[0] === 'find' && a.includes('-path')).at(-1)?.includes(`${root}/config`)
+  }
+  expect(await isPruned('npm run build > out.txt')).toBe(true)
+  Object.assign(w, { trackedDirs: ['config'], mtimes: { [`${root}/.git/index`]: 1_800_000_009_000 } })
+  expect(await isPruned('git merge feat')).toBe(false)
+})

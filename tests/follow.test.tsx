@@ -216,7 +216,7 @@ test('paths after a leading cd are read from the folder it enters', () => {
 
 test('live follow: a submodule stays part of the tree that shows it, and a repo of its own inside the folder does not', { timeoutMs: 20_000, options: PLAIN }, async ($, on) => {
   const w = TWO()
-  Object.assign(w, { tops: { ...w.tops, [`${A}/sub`]: `${A}/sub`, [`${A}/own`]: `${A}/own` }, commons: { [`${A}/sub`]: `${A}/.git/modules/sub` } })
+  Object.assign(w, { tops: { ...w.tops, [`${A}/sub`]: `${A}/sub`, [`${A}/own`]: `${A}/own` }, files: { [`${A}/.gitmodules`]: '[submodule "sub"]\n\tpath = sub\n\turl = ../sub\n' } })
   w.dirs[`${A}/sub`] = [['s.ts', 'file'], ['t.ts', 'file']]
   w.dirs[`${A}/own`] = [['o.ts', 'file']]
   const { ui, write, root } = await session($, on, w)

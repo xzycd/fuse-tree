@@ -30,6 +30,7 @@ export type World = {
   patch?: string
   quotedPatch?: string
   untracked?: string[]
+  trackedDirs?: string[]
   untrackedPatch?: string
   unborn?: boolean
   diffTree?: string[]
@@ -221,6 +222,7 @@ export function world(on: On, w: World, ran: Ran) {
       }
       if (verb === 'rev-parse') return w.top ? ok(`\n${w.top}\n`) : { value: { exitCode: 128, stdout: '', stderr: 'not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }
       if (verb === 'status') return ok(w.status)
+      if (verb === 'ls-tree') return ok((w.trackedDirs ?? []).join('\0'))
       if (verb === 'diff' && argv.includes('--no-index')) return ok(w.untrackedPatch ?? '')
       if (verb === 'diff' && argv.includes('--no-ext-diff')) return ok((argv.includes('core.quotePath=false') ? w.patch : (w.quotedPatch ?? w.patch)) ?? '')
       if (verb === 'ls-files' && argv.includes('--others')) return ok((w.untracked ?? []).join('\0'))
