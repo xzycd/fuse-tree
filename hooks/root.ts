@@ -1,11 +1,12 @@
 import type { EngineInterface } from 'claude-code'
 import type { FileTree, RootMode, RootState } from '../types'
 import { get, put } from './store'
-import { flashing, metrics, ui, marking, linking, tree, settings, zjump, machine } from './state'
+import { flashing, following, metrics, ui, marking, linking, tree, settings, vcs, zjump, machine } from './state'
 import { clearAutoCollapse } from './activity'
+import { heat } from './heat'
 import { emptyTree, isAbsolute, posix } from './tree'
-import { loadDirs } from './listing'
-import { detectRepo, refreshGit } from './gitstate'
+import { listNodes, openDirs, watchTree } from './listing'
+import { refreshGit, repoAt } from './gitstate'
 import { PANE } from './consts'
 import { cwdOf, openPane, shortPath } from './util'
 import { grepClear } from './grep'
@@ -22,12 +23,33 @@ export async function readRoot($: EngineInterface): Promise<RootState | undefine
 async function writeRoot($: EngineInterface, next: RootState): Promise<void> {
   const changed = tree.mode !== next.mode
   tree.mode = next.mode
-  await $.state.set(ROOT, next)
+  if (next.mode !== 'live') tree.home = null
+  // A followed folder lasts only as long as the work in it, so what is saved is the root to go back to.
+  await $.state.set(ROOT, tree.home ? { ...next, ...tree.home } : next)
   if (changed) redraw($)
 }
 
-export async function reset($: EngineInterface, root: string, focus = false, ready?: Promise<void>): Promise<void> {
+type View = { t: FileTree; marks: string[]; anchor: string; base: string[]; trail: typeof heat.trail }
+
+const VIEWS = 8
+const views = new Map<string, View>()
+let asked = 0
+
+function keepView(t: FileTree): void {
+  views.delete(t.root)
+  views.set(t.root, { t, marks: marking.marks, anchor: marking.markAnchor, base: marking.markBase, trail: heat.trail })
+  if (views.size > VIEWS) views.delete(views.keys().next().value ?? '')
+}
+
+// Listing before the swap keeps the old folder on screen until the new one can be drawn whole.
+export async function reset($: EngineInterface, root: string, focus = false, ready?: Promise<void>, isAuto = false): Promise<void> {
+  const mine = ++asked
+  tree.goal = root
+  const kept = views.get(root)
+  const [nodes, repo] = await Promise.all([listNodes($, [root, ...(kept ? openDirs(kept.t) : [])], kept?.t.nodes ?? []), repoAt($, root)])
+  if (mine !== asked) return
   const prev = await get($)
+  if (prev.root && prev.root !== root) keepView(prev)
   flashing.generation += 1
   flashing.blink?.cancel()
   flashing.blink = null
@@ -42,22 +64,29 @@ export async function reset($: EngineInterface, root: string, focus = false, rea
   metrics.countQueue = []
   metrics.timeQueue = []
   ui.hintRoot = ''
-  marking.marks = []
-  marking.markAnchor = ''
-  marking.markBase = []
+  marking.marks = kept?.marks ?? []
+  marking.markAnchor = kept?.anchor ?? ''
+  marking.markBase = kept?.base ?? []
+  if (prev.root !== root) heat.trail = kept?.trail ?? []
   linking.linkStates.clear()
   tree.searchIndex = null
   grepClear()
   metrics.sizeEpoch += 1
   metrics.sizeQueue = []
-  await put($, () => ({ ...emptyTree(root), showHidden: prev.root ? prev.showHidden : settings.showHiddenDefault, touched: prev.touched, touchedOnly: prev.root ? prev.touchedOnly : settings.touchedOnlyDefault, column: prev.root ? prev.column : settings.columnDefault, split: prev.split, searchCase: Boolean(prev.searchCase), searchRegex: Boolean(prev.searchRegex), searchContent: Boolean(prev.searchContent) }))
-  const listed = loadDirs($, [root])
-  const repo = detectRepo($)
+  vcs.gitStamp = null
+  const { expanded = [], cursor = '', selected = '', scroll = null, git = {}, diff = {}, counts = {}, ignored = [], untrackedDirs = [], branch = null } = kept?.t ?? {}
+  await put($, () => ({
+    ...emptyTree(root), nodes, ...repo, expanded, cursor, selected, scroll,
+    ...(repo.top ? { git, diff, counts, ignored, untrackedDirs, branch } : {}),
+    showHidden: prev.root ? prev.showHidden : settings.showHiddenDefault, touched: prev.touched, touchedOnly: prev.root ? prev.touchedOnly : settings.touchedOnlyDefault, column: prev.root ? prev.column : settings.columnDefault, split: prev.split, searchCase: Boolean(prev.searchCase), searchRegex: Boolean(prev.searchRegex), searchContent: Boolean(prev.searchContent),
+  }))
+  void watchTree($)
+  if (isAuto && !focus) ui.isOpen = (await $.ui.panes().catch(() => [])).some(p => p.id === PANE)
+  const isSeen = focus || (isAuto ? ui.isOpen : !settings.noDock)
+  if (isSeen || ui.isOpen) void refreshGit($)
+  else vcs.isBehind = true
   await ready
-  if (focus || !settings.noDock) await openPane($, root, focus)
-  await listed
-  await repo
-  await refreshGit($)
+  if (isSeen) await openPane($, root, focus)
 }
 
 export function pinnedRoot(home: string): string {
@@ -100,29 +129,43 @@ export async function bootRoot($: EngineInterface, t: FileTree, ready: Promise<v
   }
 }
 
-export async function reroot($: EngineInterface, root: string, mode: 'hand' | 'cwd' = 'hand', focus = false): Promise<void> {
+// True when the root is already on screen; a listing still on its way to another one is dropped.
+async function isShown($: EngineInterface, root: string): Promise<boolean> {
+  const t = await get($)
+  if (t.root !== root || t.nodes.length === 0) return false
+  if (tree.goal !== root) {
+    asked += 1
+    tree.goal = root
+  }
+  return true
+}
+
+export async function reroot($: EngineInterface, root: string, mode: Exclude<RootMode, 'pinned'>, focus = false, isAuto = false): Promise<void> {
   const prev = await readRoot($)
   await writeRoot($, { root, mode, pin: settings.pinnedRoot, warned: prev?.warned ?? '' })
-  const t = await get($)
-  if (t.root !== root || t.nodes.length === 0) await reset($, root, focus)
+  if (!(await isShown($, root))) await reset($, root, focus, undefined, isAuto)
   else if (focus) await openPane($, root, focus)
 }
 
 export async function openTree($: EngineInterface, arg: string, focus: boolean): Promise<string> {
   if (arg) {
     const root = resolve(await cwdOf($), arg, machine.home)
-    await reroot($, root, 'hand', focus)
+    await pickRoot($, root, 'hand', focus)
     return root
   }
   const saved = await readRoot($)
+  if (tree.mode === 'live') {
+    const { root } = await get($)
+    await openPane($, root, focus)
+    return root
+  }
   const next: RootState = !settings.pinnedRoot
     ? { root: await cwdOf($), mode: 'cwd', pin: '', warned: '' }
     : saved
       ? await keepSaved($, saved)
       : await pinOrCwd($, '')
   await writeRoot($, next)
-  const t = await get($)
-  if (t.root !== next.root || t.nodes.length === 0) await reset($, next.root, focus)
+  if (!(await isShown($, next.root))) await reset($, next.root, focus)
   else await openPane($, next.root, focus)
   return next.root
 }
@@ -140,12 +183,28 @@ export async function followCwd($: EngineInterface): Promise<boolean> {
     if ((await get($)).root !== cwd) await reset($, cwd)
     return true
   }
-  if (tree.mode !== 'cwd') return false
+  if (tree.mode !== 'cwd' && !(tree.mode === 'live' && tree.home?.mode === 'cwd')) return false
   const cwd = await cwdOf($)
-  const t = await get($)
-  if (t.root === cwd) return false
-  await reroot($, cwd, 'cwd')
+  if (cwd === (tree.mode === 'live' ? tree.home?.root : tree.goal || (await get($)).root)) return false
+  await reroot($, cwd, 'cwd', false, true)
   return true
+}
+
+export async function homeOf($: EngineInterface): Promise<{ root: string; mode: 'cwd' | 'hand' }> {
+  return (tree.mode === 'live' && tree.home) || { root: (await get($)).root, mode: tree.mode === 'hand' ? 'hand' : 'cwd' }
+}
+
+export async function moveTo($: EngineInterface, root: string): Promise<void> {
+  const home = await homeOf($)
+  if (root === home.root) return reroot($, root, home.mode, false, true)
+  tree.home = home
+  await reroot($, root, 'live', false, true)
+}
+
+export async function pickRoot($: EngineInterface, root: string, mode: 'hand' | 'cwd' = 'hand', focus = false): Promise<void> {
+  following.pickedAt = await $.clock.now()
+  following.want = null
+  await reroot($, root, mode, focus)
 }
 
 export async function applyStart($: EngineInterface): Promise<void> {
@@ -176,6 +235,5 @@ export async function settleRoot($: EngineInterface): Promise<void> {
     mode = 'cwd'
   }
   await writeRoot($, { root, mode, pin: settings.pinnedRoot, warned: checked.warned })
-  const t = await get($)
-  if (t.root !== root || t.nodes.length === 0) await reset($, root)
+  if (!(await isShown($, root))) await reset($, root)
 }

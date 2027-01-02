@@ -4,7 +4,7 @@ import { join, toNodes, replaceChildren, dirname, posix, ancestorsOf, relative, 
 import { linking, settings, tree, machine, vcs } from './state'
 import { exists, shortPath, osName, stopStream } from './util'
 import { get, patch } from './store'
-import { refreshGit, git } from './gitstate'
+import { refreshSeen, git } from './gitstate'
 import { staleSizes } from './sizes'
 import { dropPreviews } from './activity'
 import { staleGrep } from './grep'
@@ -53,6 +53,15 @@ async function list($: EngineInterface, dir: string): Promise<FileNode[] | null>
     }
     return null
   }
+}
+
+export async function listNodes($: EngineInterface, dirs: string[], known: FileNode[]): Promise<FileNode[]> {
+  const listed = new Map<string, FileNode[]>()
+  await Promise.all(dirs.filter(Boolean).map(async dir => {
+    const kids = await list($, dir)
+    if (kids) listed.set(dir, kids)
+  }))
+  return replaceChildren(known, listed)
 }
 
 export async function loadDirs($: EngineInterface, dirs: string[]): Promise<Map<string, FileNode[]>> {
@@ -116,7 +125,7 @@ async function watched($: EngineInterface): Promise<void> {
   if (!dirs.length) return
   markStale($, paths)
   await loadDirs($, dirs)
-  if (t.top) await refreshGit($)
+  if (t.top) await refreshSeen($)
 }
 
 export async function revealPaths($: EngineInterface, paths: string[]): Promise<void> {

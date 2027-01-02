@@ -1,8 +1,8 @@
 import type { EngineInterface } from 'claude-code'
 import { get, patch, setActivities } from './store'
-import { parseGit, parseNumstat, join, rollCounts, rollUp, dirname, mapper, relative, inside, isAbsolute, posix } from './tree'
+import { ancestorsOf, foldIgnored, parseGit, parseNumstat, join, rollCounts, rollUp, dirname, mapper, relative, inside, isAbsolute, posix } from './tree'
 import { isIgnored, loadDirs, openDirs, type Since } from './listing'
-import { vcs, machine, tree, settings } from './state'
+import { flashing, vcs, machine, tree, settings, ui } from './state'
 import { resolve, type GitAction, chainOf } from './git'
 import { has, cwdOf } from './util'
 import { scheduleScan } from './activity'
@@ -13,6 +13,8 @@ let gitDirOf = { root: '', dir: '' }
 let gitRun: Promise<void> | null = null
 let gitNext: Promise<void> | null = null
 let lastSync = 0
+let lastRead = ''
+let folded = { key: '', ignored: [] as string[] }
 
 export async function git($: EngineInterface, cwd: string, args: string[], timeoutMs = 20_000, stdin?: string) {
   return $.process.run(['git', '--no-optional-locks', '-C', cwd, ...args], { timeoutMs, env: { GIT_OPTIONAL_LOCKS: '0' }, ...(stdin === undefined ? {} : { stdin }) })
@@ -42,11 +44,27 @@ async function gitRoot($: EngineInterface, root: string) {
   return { top: posix(top.trim()), prefix: prefix.trim() }
 }
 
+export function repoAt($: EngineInterface, root: string): Promise<{ top: string; prefix: string }> {
+  const none = { top: '', prefix: '' }
+  return root ? gitRoot($, root).catch(() => none) : Promise.resolve(none)
+}
+
 export async function detectRepo($: EngineInterface): Promise<void> {
   const t = await get($)
   if (!t.root) return
-  const { top, prefix } = await gitRoot($, t.root).catch(() => ({ top: '', prefix: '' }))
+  const { top, prefix } = await repoAt($, t.root)
   await patch($, cur => (cur.root === t.root ? { top, prefix } : {}))
+}
+
+async function ignoredIn($: EngineInterface, root: string, key: string, ignored: string[], shown: string[]): Promise<string[]> {
+  if (folded.key === key) return folded.ignored
+  const kept = new Set(shown.flatMap(p => [p, ...ancestorsOf(p, root)]))
+  if (ignored.some(p => dirname(p) !== root && !kept.has(dirname(p)))) {
+    const tracked = await git($, root, ['ls-tree', '-d', '-r', '--name-only', '-z', 'HEAD'])
+    if (tracked.exitCode === 0) for (const rel of tracked.stdout.split('\0').filter(Boolean)) kept.add(join(root, rel))
+  }
+  folded = { key, ignored: foldIgnored(ignored, kept, root) }
+  return folded.ignored
 }
 
 async function readGit($: EngineInterface): Promise<void> {
@@ -54,8 +72,9 @@ async function readGit($: EngineInterface): Promise<void> {
   if (!t.root || !t.top) return
   const root = t.root
   try {
-    const [status, head] = await Promise.all([
-      git($, root, ['status', '--porcelain=v1', '-b', '-z', '--ignored=traditional', '--untracked-files=normal', '--', '.']),
+    const [index, status, head] = await Promise.all([
+      indexAt($, root),
+      git($, root, ['status', '--porcelain=v1', '-b', '-z', '--ignored=matching', '--untracked-files=normal', '--', '.']),
       git($, root, ['diff', 'HEAD', '--raw', '--numstat', '-z', '--', '.']),
     ])
     if (status.exitCode !== 0) return
@@ -63,19 +82,25 @@ async function readGit($: EngineInterface): Promise<void> {
     const diff: Record<string, [number, number]> = {}
     const modules = head.exitCode === 0 ? parseNumstat(head.stdout, root, t.prefix, diff) : []
     const files = { ...parsed.files }
+    let listed = ''
     if (parsed.untrackedDirs.length) {
       const others = await git($, root, ['ls-files', '-o', '--exclude-standard', '-z', '--', ...parsed.untrackedDirs.map(d => relative(root, d) || '.')])
-      if (others.exitCode === 0) for (const rel of others.stdout.split('\0').filter(Boolean)) files[join(root, rel)] = 'new'
+      if (others.exitCode === 0) listed = others.stdout
+      for (const rel of listed.split('\0').filter(Boolean)) files[join(root, rel)] = 'new'
     }
     for (const path of Object.keys(diff)) if (files[path] === 'new' || isIgnored(root, path)) delete diff[path]
     for (const path of Object.keys(files)) if (isIgnored(root, path)) delete files[path]
     const gitShown = Object.fromEntries(Object.entries(parsed.git).filter(([path]) => !isIgnored(root, path)))
     vcs.dirty = { root, files, renamed: parsed.renamed, modules }
+    const ignored = await ignoredIn($, root, [root, index, status.stdout, listed].join('\n'), parsed.ignored, [...Object.keys(parsed.git), ...Object.keys(files)])
+    const key = [flashing.generation, root, status.stdout, head.stdout, listed, ...ignored].join('\n')
+    if (key === lastRead) return
+    lastRead = key
     await patch($, cur =>
       cur.root === root
         ? {
             git: gitShown,
-            ignored: parsed.ignored,
+            ignored,
             untrackedDirs: parsed.untrackedDirs,
             branch: parsed.branch,
             counts: rollCounts(files, root),
@@ -101,6 +126,20 @@ export function refreshGit($: EngineInterface): Promise<void> {
   }
   gitNext ??= gitRun.then(rerun, rerun)
   return gitNext
+}
+
+// With the pane closed nobody sees the answer, so git waits until it is drawn again.
+export function refreshSeen($: EngineInterface): Promise<void> {
+  if (ui.isOpen) return refreshGit($)
+  vcs.isBehind = true
+  return Promise.resolve()
+}
+
+export function catchUp($: EngineInterface): void {
+  ui.isOpen = true
+  if (!vcs.isBehind) return
+  vcs.isBehind = false
+  void sync($, true)
 }
 
 export type Pending = { actions: GitAction[]; ids: number[]; command: string; head: string }
@@ -238,9 +277,7 @@ export async function gitPaths($: EngineInterface, root: string, prefix: string,
 }
 
 export async function gitChanged($: EngineInterface): Promise<void> {
-  const root = (await get($)).root
-  if (gitDirOf.root !== root || !gitDirOf.dir) gitDirOf = { root, dir: await gitDir($, root) }
-  const gd = gitDirOf.dir
+  const gd = await gitDirAt($, (await get($)).root)
   const stamps = gd ? await Promise.all(['index', 'HEAD'].map(f => $.fs.stat(join(gd, f)).then(st => st.mtimeMs, () => 0))) : []
   const stamp = gd ? `${gd}:${stamps.join(':')}` : ''
   const before = vcs.gitStamp
@@ -249,6 +286,17 @@ export async function gitChanged($: EngineInterface): Promise<void> {
     await detectRepo($)
     void sync($, true)
   } else if (before && stamp && before !== stamp) void sync($, true)
+}
+
+async function gitDirAt($: EngineInterface, root: string): Promise<string> {
+  if (gitDirOf.root !== root || !gitDirOf.dir) gitDirOf = { root, dir: await gitDir($, root) }
+  return gitDirOf.dir
+}
+
+// A merge or reset can change which folders are tracked and leave the status text as it was; the index always moves.
+async function indexAt($: EngineInterface, root: string): Promise<number> {
+  const dir = await gitDirAt($, root)
+  return dir ? $.fs.stat(join(dir, 'index')).then(st => st.mtimeMs, () => 0) : 0
 }
 
 async function gitDir($: EngineInterface, cwd: string): Promise<string> {
@@ -278,5 +326,5 @@ export async function sync($: EngineInterface, force = false): Promise<void> {
   const t = await get($)
   if (!t.root) return
   await loadDirs($, [t.root, ...openDirs(t)])
-  if (t.top) await refreshGit($)
+  if (t.top) await refreshSeen($)
 }

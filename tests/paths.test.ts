@@ -211,7 +211,7 @@ test('Follow work uses the main checkout for linked edits, preserves nested Git 
   await edits(wt)
   expect(ran.filter(r => r.includes('--show-prefix') || r.includes('--git-common-dir'))).toEqual([])
   expect(ran.some(r => r[0] === 'cd')).toBe(false)
-  expect(await root()).toBe(`${a}/src/x.ts`)
+  expect(await root()).toBe(`${wt}/b.ts`)
   await clock.advance(200_000)
   await edits(b)
   expect(ran).toContainEqual(['list-worktrees', b])
@@ -220,13 +220,13 @@ test('Follow work uses the main checkout for linked edits, preserves nested Git 
   await ui.unmount()
 })
 
-test('Follow work: two edits in a linked worktree of the current repo never move Claude there', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
+test('Follow work: two edits in a linked worktree of the current repo move the tree there, never Claude', { timeoutMs: 20_000, options: { glyphs: 'plain' } }, async ($, on) => {
   const a = '/home/k/a', wt = '/home/k/a-feature', b = '/home/k/b'
   const ran: Ran = []
   const { ui, root, edits } = await workSession($, on, WORKTREE_WORLD(a, wt, b), ran)
   await edits(wt)
   expect(ran.some(r => r[0] === 'cd')).toBe(false)
-  expect(await root()).toBe(`${a}/src`)
+  expect(await root()).toBe(`${wt}/b.ts`)
   await ui.unmount()
 })
 
@@ -238,7 +238,7 @@ test('Follow work on a git without --path-format: the echoed flag and a relative
   const { ui, root, edits } = await workSession($, on, w, ran)
   await edits(wt)
   expect(ran.some(r => r[0] === 'cd')).toBe(false)
-  expect(await root()).toBe(`${a}/src`)
+  expect(await root()).toBe(`${wt}/b.ts`)
   await ui.unmount()
 })
 
@@ -253,7 +253,7 @@ test('Follow work on a git without --path-format: a main checkout whose .git is 
   const { ui, root, edits } = await workSession($, on, w, ran)
   await edits(wt)
   expect(ran.some(r => r[0] === 'cd')).toBe(false)
-  expect(await root()).toBe(`${a}/src`)
+  expect(await root()).toBe(`${wt}/b.ts`)
   await ui.unmount()
 })
 

@@ -1,6 +1,7 @@
 import { type Engine, expect, test } from 'claude-code/testing'
 import type { ClientElements, ClientKeyEvent, ClientModule, ClientSurface, CommandRunInput, JsonValue, On, UiScrollInput } from 'claude-code'
 import Rows, { type RowsProps, type Seg } from '../hooks/rows'
+import Face, { type FaceProps } from '../hooks/face'
 import Zone, { type ZoneProps } from '../hooks/zone'
 import Hit, { type HitProps } from '../hooks/hit'
 import HeaderButton, { type ButtonProps } from '../hooks/button'
@@ -562,10 +563,10 @@ test('touched only: the button hides every file Claude has not touched this sess
   expect(await under('/home/k')()).toEqual(['proj'])
   await ui.press({ key: 'cwd' })
   await clock.settle()
-  expect(await shown()).toEqual(['src', 'a.ts'])
+  expect(await shown()).toEqual(['src', 'src/x.ts', 'a.ts'])
   await ui.press({ key: 'touched' })
   await clock.settle()
-  expect(await shown()).toEqual(['docs', 'src', 'a.ts', 'b.ts'])
+  expect(await shown()).toEqual(['docs', 'src', 'src/x.ts', 'src/y.ts', 'a.ts', 'b.ts'])
   await ui.unmount()
 })
 
@@ -1515,6 +1516,7 @@ test('open at start off: no pane at start, on a cwd change or a prompt, until /f
   const w: World = { os: 'linux', env: { HOME: '/home/k' }, cwd: a, top: '', dirs: { [a]: [['a.txt', 'file']], [b]: [['b.txt', 'file']], [c]: [['c.txt', 'file']] }, status: '', numstat: '' }
   const clock = world(on, w, ran)
   const before = opens.length
+  on('ui.panes', () => ({ value: opens.length > before ? [{ id: 'fuse-tree', title: 'Files', isFocused: false, isShown: true, isPlaced: true }] : [] }))
   await $.session.start({ cwd: a, surface: 'terminal', isInteractive: true })
   await clock.settle()
   w.cwd = b
@@ -5445,6 +5447,7 @@ function pageFrame() {
 }
 
 const isHitProps = (v: unknown): v is HitProps => ((has(v, 'id') && typeof v.id === 'string') || (has(v, 'base') && typeof v.base === 'string' && has(v, 'ids') && Array.isArray(v.ids) && v.ids.every(x => typeof x === 'string'))) && (!has(v, 'keys') || v.keys === false)
+const isFaceProps = (v: unknown): v is FaceProps => has(v, 'mood') && has(v, 'eyes') && has(v, 'reach')
 const isButtonProps = (v: unknown): v is ButtonProps => has(v, 'id') && typeof v.id === 'string' && has(v, 'label') && typeof v.label === 'string' && has(v, 'dim') && typeof v.dim === 'boolean'
 
 function clientsOf(tree: unknown): { module: string; props: unknown }[] {
@@ -5459,6 +5462,7 @@ function mountDrawn(frame: ReturnType<typeof pageFrame>, module: string, props: 
   if (module === 'hooks/button.tsx' && isButtonProps(props)) return frame.mount(HeaderButton, props)
   if (module === 'hooks/rows.tsx' && isRowsProps(props)) return frame.mount(Rows, props)
   if (module === 'hooks/zone.tsx' && isZoneProps(props)) return frame.mount(Zone, props)
+  if (module === 'hooks/face.tsx' && isFaceProps(props)) return frame.mount(Face, props)
   throw new Error(`no page budget model for ${module}`)
 }
 

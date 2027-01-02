@@ -3,7 +3,8 @@ import { BRANCH_ROW } from '../hooks/consts'
 import { hitProps } from '../hooks/deskrows'
 import { fusesOf } from '../hooks/fuse'
 import { rowAt } from '../hooks/hit'
-import { cellsOf, comboSvg, GLOWS, glowOf, heatInk, litTicks, pourSvg, reactorSvg, soft, tailSvg, tallySvg, treeSvg, trailSvg, typeInk, washSvg } from '../hooks/glow'
+import { cellsOf, GLOWS, glowOf, heatInk, pourSvg, soft, tailSvg, treeSvg, trailSvg, typeInk } from '../hooks/glow'
+import { comboSvg, GLAD_MS, levelOf, lineSvg, petSvg, tallySvg } from '../hooks/pet'
 import { COLD, chargeAt, comboNow, douse, focusAt, heat, ignite, latestWrite, levelAt, rolled, warmest } from '../hooks/heat'
 import { type Ran, type World, has, kids, mountPane, propsOf, texts, world } from './world'
 
@@ -53,7 +54,7 @@ test('edits within 45 seconds chain into a combo, reads do not count, and a paus
   expect(comboNow(T0 + 61_000)).toBe(3)
   expect(comboNow(T0 + 105_000)).toBe(0)
   ignite({ [file]: 'orange' }, T0 + 110_000)
-  expect([comboNow(T0 + 110_000), heat.best]).toEqual([1, 3])
+  expect(comboNow(T0 + 110_000)).toBe(1)
 })
 
 test('a commit lets the heat out of every written file', () => {
@@ -72,7 +73,7 @@ test('every colour set keeps names, cooling names and quiet text at 4.5:1 or bet
   expect(low).toEqual([])
 })
 
-test('desktop: an edit runs a fuse to the file and charges the ring, chained edits pop the badge, and everything is still once it cools', { timeoutMs: 20_000 }, async ($, on) => {
+test('desktop: an edit runs a fuse to the file and fills the creature, chained edits pop the badge, and everything is still once it cools', { timeoutMs: 20_000 }, async ($, on) => {
   douse()
   const clock = world(on, WORLD(), [])
   const ui = await mountPane($, clock, root, 'desktop')
@@ -87,7 +88,7 @@ test('desktop: an edit runs a fuse to the file and charges the ring, chained edi
   expect(moving(lit)).toEqual(expect.arrayContaining(['1 file changed', FUSE]))
   expect(drawn(lit, /in a row/)).toBeUndefined()
   await edit()
-  expect(drawn(drawings(await ui.drawn()), /in a row/)).toContain('×2')
+  expect(drawn(drawings(await ui.drawn()), /^2 edits in a row/)).toBeDefined()
   await clock.advance(6_100)
   await clock.settle()
   expect(drawn(drawings(await ui.drawn()), /editing here/)).toBeUndefined()
@@ -310,17 +311,17 @@ test('desktop: a pane narrower than a drawing crops it at the edge and never shr
 })
 
 const g = glowOf('violet')
-const REST = { from: 0, to: 0, at: 0 }
-const RING = { charge: 0.5, ring: REST, wroteAt: 0, commitAt: 0, lapAt: 0, now: T0 }
+const PET = { level: { from: 12, to: 12, at: 0 }, wroteAt: 0, commitAt: 0, gladAt: 0, now: T0 }
 const TAIL = { added: 9, removed: 1, metric: '', metricInk: '', label: '', labelInk: '', share: 1, level: 0, isBanned: false }
 const EFFECTS: [string, (at: number) => string][] = [
-  ['ticks landing', at => reactorSvg(g, { ...RING, ring: { from: litTicks(0.5) - 3, to: litTicks(0.5), at } })],
-  ['commit rings', at => reactorSvg(g, { ...RING, commitAt: at })],
-  ['milestone lap', at => reactorSvg(g, { ...RING, lapAt: at })],
+  ['liquid rising', at => petSvg(g, { ...PET, level: { from: 2, to: 12, at } })],
+  ['liquid stirring', at => petSvg(g, { ...PET, wroteAt: at })],
+  ['commit ring', at => petSvg(g, { ...PET, commitAt: at })],
+  ['happy hop', at => petSvg(g, { ...PET, gladAt: at })],
   ['pill glint', at => comboSvg(g, 10, at, at, T0).source],
   ['rolling digits', at => tallySvg(g, { from: 9, to: 120, at }, 3, false, T0).source],
   ['meter cells', at => tailSvg(g, [{ ...TAIL, meter: { from: 1, to: 5, at } }], true, T0).source],
-  ['commit sweep', at => washSvg(g, 0.5, at, T0)],
+  ['commit sweep', at => lineSvg(g, at, T0)],
   ['trail check', at => trailSvg(g, [{ level: 1, kind: 'commit' }], 1, 24, at, T0)],
 ]
 
@@ -334,18 +335,24 @@ for (const [name, draw] of EFFECTS)
     expect(draw(T0 - 2_000)).not.toContain('class="once')
   })
 
-test('a milestone runs its lap in place of the tick landing, and only when the chain crosses 10, 25, 50 or 100', () => {
+test('a chain makes the creature happy only as it crosses 10, 25, 50 or 100, and a commit always does', () => {
   douse()
   ignite({ [file]: 'orange' }, T0, 9)
-  expect(heat.milestoneAt).toBe(0)
+  expect([heat.milestoneAt, heat.gladAt]).toEqual([0, 0])
   ignite({ [file]: 'orange' }, T0 + 1_000, 3)
-  expect(heat.milestoneAt).toBe(T0 + 1_000)
   ignite({ [file]: 'orange' }, T0 + 2_000)
-  expect(heat.milestoneAt).toBe(T0 + 1_000)
-  const both = reactorSvg(g, { ...RING, ring: { from: 1, to: litTicks(0.5), at: T0 }, wroteAt: T0, lapAt: T0 })
-  expect(both).toContain('once lap')
-  expect(both).not.toContain('once go')
+  expect([heat.milestoneAt, heat.gladAt]).toEqual([T0 + 1_000, T0 + 1_000])
+  ignite({ [BRANCH_ROW]: 'green' }, T0 + 3_000)
+  expect([heat.milestoneAt, heat.gladAt]).toEqual([T0 + 1_000, T0 + 3_000])
   douse()
+})
+
+test('the creature fills with heat, always shows a little once anything is warm, and a redraw never restarts its moves', () => {
+  expect([0, 0.01, 0.5, 1].map(levelOf)).toEqual([0, 2, 12, 24])
+  const busy = { ...PET, level: { from: 2, to: 12, at: T0 }, wroteAt: T0, commitAt: T0, gladAt: T0 }
+  expect(petSvg(g, { ...busy, now: T0 + 900 })).toBe(petSvg(g, busy))
+  const smiles = (ms: number) => petSvg(g, { ...PET, gladAt: T0, now: T0 + ms }).includes('stroke-width="2.3"')
+  expect([smiles(0), smiles(GLAD_MS - 1), smiles(GLAD_MS)]).toEqual([true, true, false])
 })
 
 test('a rolled value starts still, moves from the last one, and holds until it changes again', () => {
@@ -405,20 +412,20 @@ test('desktop: outside git the last files sit in the header, and the search fiel
   await $.tool.call({ tool: 'Edit', file_path: file, old_string: 'a', new_string: 'b' })
   await clock.settle()
   const tree = JSON.stringify(await ui.drawn())
-  expect(tree.indexOf('"key":"trail"')).toBeGreaterThan(tree.indexOf('"key":"ring"'))
+  expect(tree.indexOf('"key":"trail"')).toBeGreaterThan(tree.indexOf('"key":"pet"'))
   expect(tree).not.toContain('"key":"trail-bar"')
   expect(tree).not.toContain('no edits yet')
   const search = tree.slice(tree.indexOf('"key":"search-bar"'), tree.indexOf('"key":"search-icon-box"'))
-  expect(search.lastIndexOf('"position":"relative"')).toBeGreaterThan(search.lastIndexOf('"position":"absolute"'))
+  expect(search.lastIndexOf('"width":0,"height":0')).toBeGreaterThan(search.lastIndexOf('"backgroundColor"'))
   await ui.unmount()
 })
 
-test('desktop: the ring drawing carries no count, so a new count never replays its effects, and a hovered button explains itself by the search text', { timeoutMs: 20_000 }, async ($, on) => {
+test('desktop: the drawing of the creature carries no count, so a new count never replays its moves, and a hovered button explains itself by the search text', { timeoutMs: 20_000 }, async ($, on) => {
   douse()
   const clock = world(on, WORLD(), [])
   const ui = await mountPane($, clock, root, 'desktop')
   expect(drawn(drawings(await ui.drawn()), /files? changed/)).not.toContain('<text')
-  expect(drawings(await ui.drawn()).some(d => d.source.includes('>1</text>'))).toBe(true)
+  expect(drawings(await ui.drawn()).some(d => d.alt === '12 lines added, 3 removed')).toBe(true)
   await ui.post({ over: true }, { in: 'button-refresh' })
   await clock.settle()
   const tree = JSON.stringify(await ui.drawn())

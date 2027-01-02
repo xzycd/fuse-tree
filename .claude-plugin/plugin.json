@@ -1,7 +1,7 @@
 {
   "name": "fuse-tree",
-  "version": "0.8.0",
-  "description": "A glowing file tree: liquid pours down the branches to the file Claude is editing, and a reactor charges as it chains edits",
+  "version": "0.9.0",
+  "description": "A glowing file tree that follows Claude from folder to folder: liquid pours down the branches to the file it is editing, and a small creature fills up as it writes",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Audangas"
@@ -44,7 +44,7 @@
     "shimmer": {
       "type": "string",
       "title": "Glow and motion",
-      "description": "on: the file Claude is editing burns, the reactor pops a badge when edits chain, and every touched file cools down slowly. off: the same colours, with nothing moving. Every session follows it.",
+      "description": "on: the file Claude is editing burns, the creature in the header moves, a badge pops when edits chain, and every touched file cools down slowly. off: the same colours, with nothing moving. Every session follows it.",
       "default": "on",
       "options": [
         "on",
@@ -117,7 +117,7 @@
     "work": {
       "type": "string",
       "title": "Follow work",
-      "description": "on: when Claude writes two or more times in another git repo within a few minutes (a linked worktree of the current repo counts as that repo; writes by subagents or Workflow agents weigh toward which repo leads but never move the session on their own), the session moves there with /cd at the end of a turn (or while idle) and the tree follows; at most once every two minutes, never while several repos are equally busy, and never into temp folders, ~/.claude, ~/.config or the agents vault. off: the session and the tree never move to another repo; reads alone never move them either way. With Jump moves Claude set to tree, only the tree moves. With Pinned root active, /cd still moves the session while the tree stays on the pin, and with Jump moves Claude set to tree neither moves.",
+      "description": "on: the tree goes to the git repo or folder Claude is writing in, during the turn. One write is enough when the folder on screen has been quiet for 10 seconds, two in a row otherwise, and subagents move it only when Claude itself is quiet. It waits while you use the tree, keeps a folder you picked for two minutes, and never goes to temp folders, caches or ~/Library. When Claude writes two or more times in another git repo within a few minutes, the session also moves there with /cd at the end of the turn, where the app has /cd; at most once every two minutes, never while several repos are equally busy, and never into ~/.claude, ~/.config or the agents vault. With Jump moves Claude set to tree, only the tree moves. With Pinned root active the tree stays on the pin. off: the session and the tree stay put. Reading never moves either.",
       "default": "on",
       "options": [
         "on",

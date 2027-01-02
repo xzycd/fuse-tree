@@ -7,6 +7,7 @@ import { gotoRows, gotoTo } from './goto'
 import { scrollSplit, toggleSplit, turnPage, diffFile, closePreview, editPreview, jumpDiff, scrollPreview } from './preview'
 import { pickTile, mapKey } from './scans'
 import { sync } from './gitstate'
+import { handled } from './follow'
 import { get, patch } from './store'
 import { copyPath, pickOnly, markRange, pickRow } from './select'
 import { jumpTo } from './jump'
@@ -14,7 +15,7 @@ import { grepId, openHit } from './grep'
 import { ghostsOf } from './order'
 import { claimMarks, reveal } from './activity'
 import { redraw } from './redraw'
-import { dropTrail } from './heat'
+import { cheer, dropTrail } from './heat'
 
 function headerMessage(data: unknown): { over: unknown; press: unknown } {
   return { over: has(data, 'over') ? data.over : undefined, press: has(data, 'press') ? data.press : undefined }
@@ -33,11 +34,18 @@ export const onMessage: Hook<'ui.message'> = async ($, e, next) => {
   if (e.requestId === PANE && e.element.startsWith('button-') && e.data && typeof e.data === 'object') {
     const id = e.element.slice('button-'.length)
     const data = headerMessage(e.data)
-    if (data.press) await pressHeader($, id)
+    if (data.press) {
+      await handled($)
+      await pressHeader($, id)
+    }
     else if (data.over === true || ui.hovered === id) {
       ui.hovered = data.over === true ? id : ''
       redraw($)
     }
+    return {}
+  }
+  if (e.requestId === PANE && e.element === 'face') {
+    if (has(e.data, 'pat')) await cheer($)
     return {}
   }
   if (e.requestId === PANE && e.element === 'peek' && e.data && typeof e.data === 'object') {
@@ -70,6 +78,7 @@ export const onMessage: Hook<'ui.message'> = async ($, e, next) => {
     }
     return {}
   }
+  void handled($)
   void sync($)
   const t = await get($)
   if (typeof data.copy === 'string') {

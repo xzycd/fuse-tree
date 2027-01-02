@@ -7,7 +7,7 @@ import { loadDirs, watchTree } from './listing'
 import { DOUBLE_MS, SPIN_MS } from './consts'
 import { isGhost, rowsOf, sortBy } from './order'
 import { diffFile, peekTarget, toggleSplit, turnPage, scrollSplit } from './preview'
-import { reroot } from './root'
+import { pickRoot } from './root'
 import { openFile, openTerminal, quickLook } from './editor'
 import { jumpKey, jumpOpen } from './jump'
 import { gotoClose, gotoKey, gotoOpen, jumpOrGoto } from './goto'
@@ -65,7 +65,7 @@ export async function press($: EngineInterface, n: FileNode): Promise<void> {
 async function openNode($: EngineInterface, n: FileNode): Promise<void> {
   if (isGhost(await get($), n.id)) await diffFile($, n.id)
   else if (n.kind === 'dir') {
-    await reroot($, n.id)
+    await pickRoot($, n.id)
   } else await openFile($, n.id)
 }
 
@@ -154,9 +154,9 @@ async function steer($: EngineInterface, key: string, shift = false, surface?: R
 export async function pressHeader($: EngineInterface, id: string): Promise<void> {
   const t = await get($)
   if (id === 'up') {
-    await reroot($, dirname(t.root))
+    await pickRoot($, dirname(t.root))
   } else if (id === 'cwd') {
-    await reroot($, await cwdOf($), 'cwd')
+    await pickRoot($, await cwdOf($), 'cwd')
   } else if (id === 'refresh') {
     const spin = ++ui.reloading
     const began = await $.clock.now()

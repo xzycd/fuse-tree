@@ -73,7 +73,7 @@ export type Theme = {
   bg: string
 }
 
-export type RootMode = 'cwd' | 'pinned' | 'hand'
+export type RootMode = 'cwd' | 'pinned' | 'hand' | 'live'
 
 export type RootState = {
   root: string

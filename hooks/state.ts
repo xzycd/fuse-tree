@@ -134,6 +134,8 @@ type Tree = {
   watcher: { key: string; stop: () => void } | null
   searchIndex: { root: string; paths: Promise<Indexed> } | null
   mode: RootMode
+  home: { root: string; mode: 'cwd' | 'hand' } | null
+  goal: string
   session: number
 }
 
@@ -144,11 +146,14 @@ export const tree: Tree = {
   watcher: null,
   searchIndex: null,
   mode: 'cwd',
+  home: null,
+  goal: '',
   session: 0,
 }
 
 type Vcs = {
   gitStamp: string | null
+  isBehind: boolean
   dirty: { root: string; files: Record<string, Change>; renamed: string[]; modules: string[] }
   queuedReads: string[]
   activityId: number
@@ -157,6 +162,7 @@ type Vcs = {
 
 export const vcs: Vcs = {
   gitStamp: null,
+  isBehind: false,
   dirty: { root: '', files: {}, renamed: [], modules: [] },
   queuedReads: [],
   activityId: 0,
@@ -192,6 +198,7 @@ export const marking: Marking = {
 }
 
 type Ui = {
+  isOpen: boolean
   lastPress: { key: string; at: number }
   hovered: string
   view: { from: number; max: number }
@@ -209,6 +216,7 @@ type Ui = {
 }
 
 export const ui: Ui = {
+  isOpen: false,
   lastPress: { key: '', at: 0 },
   hovered: '',
   view: { from: 0, max: 0 },
@@ -291,6 +299,22 @@ export const working: Working = {
   workLast: 0,
   mainBusy: false,
   doing: null,
+}
+
+type Following = {
+  want: { root: string; isPlain: boolean; paths: string[]; writes: number; at: number; isAgent: boolean; isWeak: boolean } | null
+  insideAt: number
+  pickedAt: number
+  touchedAt: number
+  moves: number[]
+}
+
+export const following: Following = {
+  want: null,
+  insideAt: -Infinity,
+  pickedAt: -Infinity,
+  touchedAt: -Infinity,
+  moves: [],
 }
 
 type Linking = {

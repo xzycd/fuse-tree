@@ -154,7 +154,7 @@ test('desktop: the last edit stays lit through a long turn while the line count 
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_$, e) => ({ text: e.answer }))
   const ui = await mountPane($, clock, root, 'desktop')
-  const isWhite = async () => JSON.stringify(await ui.drawn()).includes(JSON.stringify('font-size="22" font-weight="700" text-anchor="middle" fill="#ffffff"').slice(1, -1))
+  const isWhite = async () => JSON.stringify(await ui.drawn()).includes(JSON.stringify('stroke="#ffffff" stroke-width="2.2"').slice(1, -1))
   await $.turn.start({ turnId: 't1', text: '' })
   await edit($, 'a.ts')
   await clock.settle()

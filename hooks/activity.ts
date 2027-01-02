@@ -1,4 +1,4 @@
-import { type Job, detectRepo, refreshGit, gitPaths } from './gitstate'
+import { type Job, detectRepo, refreshGit, refreshSeen, gitPaths } from './gitstate'
 import type { FileTree } from '../types'
 import { settings, ui, flashing, vcs, tree, previewing } from './state'
 import type { EngineInterface } from 'claude-code'
@@ -7,8 +7,9 @@ import { BRANCH_ROW } from './consts'
 import { ancestorsOf, join, inside, underAny, dirname, posix, isAbsolute } from './tree'
 import { removeTemp, exists } from './util'
 import { settleSizes, staleSizes, writtenNow } from './sizes'
-import { changedInRepo, changedSince, deletedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
+import { PRUNE, changedInRepo, changedSince, deletedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
 import { followCwd } from './root'
+import { followWrites } from './follow'
 import { anchorAt } from './select'
 import { SEARCH_REVEAL_LIMIT } from './search'
 import { staleGrep } from './grep'
@@ -21,6 +22,7 @@ const FLASH_MS = 2700
 const NO_REPO_DEPTH = 4
 const FIND_LIMIT = 200
 const STALE_LIMIT = 2_000
+const UNSCANNED = 200
 const READ_REVEAL_LIMIT = 12
 const COLLAPSE_MS = 10_000
 const TOUCHED_LIMIT = 5_000
@@ -101,6 +103,9 @@ async function flash($: EngineInterface, tones: Record<string, string>, session:
   })
 }
 
+// The scan after a command skips these folders, so what it changed in them is unknown.
+const unscanned = (t: FileTree): string[] => [...t.ignored.slice(0, UNSCANNED), ...t.nodes.filter(n => n.kind === 'dir' && PRUNE.includes(n.name)).map(n => n.id)]
+
 async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
   const session = tree.session
   const reads = vcs.queuedReads
@@ -128,7 +133,8 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
       : { hits: since.os === 'win32' ? [] : await changedSince($, t.root, since, NO_REPO_DEPTH), gone: [] }
     const changed = [...found.hits, ...found.gone]
     if (!fresh.top && since.os === 'win32') await staleSizes($)
-    else await settleSizes($, changed.slice(0, STALE_LIMIT))
+    else if (!fresh.top) await settleSizes($, changed.slice(0, STALE_LIMIT))
+    else await staleSizes($, [...changed.slice(0, STALE_LIMIT), ...unscanned(fresh)])
     const keep = (x: string) => inside(t.root, x) && !underAny(x, ignored, t.root) && !isIgnored(t.root, x)
     const within = found.hits.filter(keep)
     if (settings.showWrites) await noteTouched($, [...within, ...deletedSince(t.root, before).filter(keep)], session)
@@ -201,12 +207,12 @@ export function dropPreviews(paths: string[]): void {
   if (previewing.peeked && changed.has(previewing.peeked.path)) previewing.peeked = null
 }
 
-type Touches = { paths: string[]; tone: string; show: boolean; session: number }
+type Touches = { paths: string[]; tone: string; show: boolean; session: number; isAgent: boolean }
 let touches: Touches[] = []
 let touching: Promise<void> | null = null
 
-export function touched($: EngineInterface, paths: string[], tone: string, show: boolean): Promise<void> {
-  touches.push({ paths: paths.map(posix), tone, show, session: tree.session })
+export function touched($: EngineInterface, paths: string[], tone: string, show: boolean, isAgent = false): Promise<void> {
+  touches.push({ paths: paths.map(posix), tone, show, session: tree.session, isAgent })
   touching ??= (async () => {
     try {
       while (touches.length) {
@@ -230,15 +236,22 @@ async function settleTouches($: EngineInterface, queued: Touches[]): Promise<voi
     markStale($, written)
     staleGrep($)
   }
-  const shown = batch.filter(b => b.show)
-  await noteTouched($, shown.flatMap(b => b.paths), session)
+  await noteTouched($, batch.filter(b => b.show).flatMap(b => b.paths), session)
   if (await followCwd($)) return
+  const wrote = batch.filter(b => b.tone !== 'purple').flatMap(b => b.paths.filter(isAbsolute).map(p => ({ dir: dirname(p), ...(b.show ? { path: p } : {}), isAgent: b.isAgent })))
+  const { root } = await get($)
+  const follows = followWrites($, wrote)
+  if (wrote.some(w => !inside(root, w.dir))) {
+    const paths = (await follows)?.filter(p => !written.includes(p))
+    if (paths?.length) batch.unshift({ paths, tone: 'orange', show: true, session, isAgent: false })
+  }
   const t = await get($)
   if (!t.root) return
   const keep = (paths: string[]) => paths.filter(p => inside(t.root, p) && !isIgnored(t.root, p)).slice(0, SEARCH_REVEAL_LIMIT)
   const writes = [...new Set(batch.filter(b => b.tone !== 'purple').flatMap(b => keep(b.paths)))]
   const reads = [...new Set(batch.filter(b => b.tone === 'purple').flatMap(b => keep(b.paths)))]
   if (!writes.length && !reads.length) return
+  const shown = batch.filter(b => b.show)
   const tones: Record<string, string> = {}
   for (const b of shown) for (const p of keep(b.paths)) if (b.tone !== 'purple' || !tones[p]) tones[p] = b.tone
   const edits = Math.max(1, shown.filter(b => b.tone !== 'purple').length)
@@ -255,7 +268,7 @@ async function settleTouches($: EngineInterface, queued: Touches[]): Promise<voi
       await revealPaths($, dirs)
       await loadDirs($, dirs)
     }
-    await refreshGit($)
+    await refreshSeen($)
     if (isStill()) return
   }
   if (reads.length && !isStill()) await revealPaths($, reads)
