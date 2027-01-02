@@ -12,7 +12,7 @@ import type { HitProps } from './hit'
 import { selectRoot } from './nav'
 import { focusPane } from './util'
 
-const VERB_COLS = 11
+const VERB_COLS = 12
 const VERB_MIN_COLS = 40
 
 const verbShows = (cols: number) => Boolean(working.doing) && settings.shimmerOn && cols >= VERB_MIN_COLS

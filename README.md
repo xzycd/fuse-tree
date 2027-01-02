@@ -1,14 +1,16 @@
 # fuse-tree
 
-A file tree for Claude Code that shows where Claude is working and otherwise stays where you put it.
+A file tree for Claude Code that shows where Claude is working, with a small creature on top that fills up as it writes.
 
 ![The pane in three colour sets, with liquid pouring down to the file being edited and light running through its name](docs/light.webp)
 
 - The last three files Claude changed keep fixed rows at the top. Click one to find it in the tree.
 - While Claude works, a light runs through the letters of the file it is editing, the way the CLI lights its own working verb. The file then cools over ten minutes.
 - When Claude works inside a closed folder, the folder glows and stays closed. Set `Follow Claude` to `on` if you want folders to open and the tree to scroll along.
-- The big number is lines added since the last commit. The number in the ring is how many files changed. Outside a git repo the ring counts files Claude touched, and the last three files sit beside it.
-- Edits less than 45 seconds apart chain into a badge (×2, ×3, …), and the ring charges while the chain lasts.
+- When Claude starts writing in another folder, the tree goes there with it, in the middle of the turn. See [Following Claude](#following-claude).
+- The big number is lines added since the last commit, with lines removed beside it and the changed files and branch below. Outside a git repo the last three files sit there instead.
+- The creature in the header fills with the set's colour as edits land and drains as they cool. Its eyes go side to side while Claude reads, look down while it writes, and follow your pointer. It smiles at a commit, sleeps when nothing has happened for 45 seconds, and hops if you click it.
+- Edits less than 45 seconds apart chain into a badge (×2, ×3, …).
 
 ## What the colours mean
 
@@ -29,18 +31,32 @@ The five squares on a row show how big its change is next to the biggest one in 
 
 ## What moves
 
-Two things keep moving while Claude works, and end within a few seconds of it stopping:
+Three things keep moving while Claude works. The first two end within a few seconds of it stopping:
 
 - A light crosses the name being edited every 2.4 seconds, for up to two minutes after the edit. Other files written in the last half minute answer it, softer and a beat later.
 - A word beside the folder name says what Claude is doing: Writing, Reading, Searching, Running, Browsing, Delegating, Committing. Between tools it goes back to Musing.
+- The creature looks around and blinks. It stops when it falls asleep, and then nothing in the header runs at all.
 
-Both pause when the window loses focus. Everything else plays once:
+All three pause when the window loses focus. Everything else plays once:
 
 - Liquid pours down the branch to the file being edited, splashes into it, and the name lights from there. Two more drops follow, then the branch stays full until the next edit and drains when Claude finishes. It stays on a file for at least 1.2 seconds, so quick edits across several files don't make it flicker.
-- New ticks on the ring light up one after another, and the squares on the edited row fill in with a short white peak.
+- The creature's level rises with a slosh and a few bubbles, and the squares on the edited row fill in with a short white peak.
 - The line count rolls to its new value, last digit first.
-- A chain that reaches 10, 25, 50 or 100 edits sends a white lap around the ring.
-- A commit sends two rings out, sweeps a line under the header, ticks off the files it took and lights their names once.
+- At 10, 25, 50 or 100 edits in a chain the creature hops and light crosses the badge.
+- A commit sends a ring out from the creature, runs a light along the line under the header, ticks off the files it took and lights their names once.
+
+## Following Claude
+
+The tree moves during the turn, to the git repo or folder Claude is writing in. Your open folders, cursor and scroll position in the old one are there when you come back, and the `back to …` button in the toolbar returns to the session's own folder.
+
+It tries not to move when you wouldn't want it to:
+
+- One write is enough if the folder on screen has been quiet for 10 seconds. If Claude is busy in both, it takes two in a row.
+- Subagents move it only when the main work is quiet.
+- After you click, scroll or type in the tree it holds still for 20 seconds, and a folder you picked yourself stays for two minutes.
+- Temp folders, caches, `~/Library` and Claude's own notes never move it. Reading never does either.
+
+`Follow work` off turns this off, and `Pinned root` keeps the tree on one folder.
 
 ## Install
 
@@ -70,6 +86,8 @@ Measured with `claude plugin test` on 1 January 2027: 20 edits in a repo with tw
 
 With the default `calm` setting folders stay closed, and an edit took 8 ms. Times vary by a third or so between runs; the counts don't.
 
+Version 0.9.0 draws the same number of times per edit as 0.4.0 and asks git for less. Reading git took 306 ms in a repo with 500 npm packages installed and now takes 11 ms (median of five, 2 January 2027). With the pane closed, edits start no git at all. The creature's eyes send at most 37 messages a second, where the app's limit is 400, and none while it sleeps.
+
 ## Credit
 
-The file, git, search and preview code comes from [filetree](https://github.com/data-goblin/claude-code-filetree) 0.15.4 by Kurt Buhler and its contributors, under the MIT licence in `LICENSE`. fuse-tree replaces the desktop drawing and adds the heat, the chain badge, the fuse and the three fixed rows.
+The file, git, search and preview code comes from [filetree](https://github.com/data-goblin/claude-code-filetree) 0.15.4 by Kurt Buhler and its contributors, under the MIT licence in `LICENSE`. fuse-tree replaces the desktop drawing and adds the heat, the creature, the chain badge, the fuse, the three fixed rows and the live follow.
